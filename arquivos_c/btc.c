@@ -34,19 +34,19 @@ void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco
 
 void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k){
     unsigned soma = 0;
-    for (int k = 0; k < PIXELS_BLOCO; k++){
-        soma += *(bloco + k);
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        soma += *(bloco + p);
     }
 
     unsigned somaAlto = 0;
     unsigned qtdAlto = 0;
     pb->mapa = 0;
 
-    for (int k = 0; k < PIXELS_BLOCO; k++){
+    for (int p = 0; p < PIXELS_BLOCO; p++){
         pb->mapa = pb->mapa << 1;
-        if (PIXELS_BLOCO * *(bloco + k) >= soma){
+        if (PIXELS_BLOCO * *(bloco + p) >= soma){
             pb->mapa = pb->mapa | 0x01;
-            somaAlto += *(bloco + k);
+            somaAlto += *(bloco + p);
             qtdAlto++;
         }
     }
@@ -65,6 +65,30 @@ void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bl
     for (int p = 0; p < PIXELS_BLOCO; p++){
         *(bloco + p) = ((pb->mapa >> (PIXELS_BLOCO - 1 - p)) & 0x01) ? tomAlto : tomBaixo;
     }
+}
+
+unsigned char codificarBlocoUmTom(const unsigned char *const bloco, const unsigned char k){
+    unsigned soma = 0;
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        soma += *(bloco + p);
+    }
+    return quantizarMedia(soma, PIXELS_BLOCO, k);
+}
+
+void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco, const unsigned char k){
+    unsigned char tom = reconstruirTom(nivel, k);
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        *(bloco + p) = tom;
+    }
+}
+
+int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido){
+    int erro = 0;
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        int diferenca = *(original + p) - *(reconstruido + p);
+        erro += diferenca * diferenca;
+    }
+    return erro;
 }
 
 unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k){

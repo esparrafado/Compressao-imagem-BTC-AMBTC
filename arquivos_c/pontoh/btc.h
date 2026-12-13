@@ -22,6 +22,9 @@
 #define NUMERO_MAGICO 0xB7
 #define MENOR_K 1
 #define MAIOR_K 8
+#define BITS_CABECALHO 24
+#define MARCA_UM_TOM 0
+#define MARCA_DOIS_TONS 1
 
 struct blocoAMBTC{
     unsigned char a;
@@ -33,6 +36,9 @@ void extrairBloco(struct pgm *const pimg, const int linBloco, const int colBloco
 void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco, const unsigned char *const bloco);
 void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k);
 void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k);
+unsigned char codificarBlocoUmTom(const unsigned char *const bloco, const unsigned char k);
+void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco, const unsigned char k);
+int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido);
 unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k);
 unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k);
 

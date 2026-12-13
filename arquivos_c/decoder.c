@@ -64,10 +64,15 @@ int main(int argc, char *argv[]){
 
     for (int lb = 0; lb < blocosPorLado; lb++){
         for (int cb = 0; cb < blocosPorLado; cb++){
-            b.a = lerBits(&l, k);
-            b.b = lerBits(&l, k);
-            b.mapa = lerBits(&l, PIXELS_BLOCO);
-            reconstruirBloco(&b, bloco, k);
+            if (lerBit(&l) == MARCA_DOIS_TONS){
+                b.a = lerBits(&l, k);
+                b.b = lerBits(&l, k);
+                b.mapa = lerBits(&l, PIXELS_BLOCO);
+                reconstruirBloco(&b, bloco, k);
+            }
+            else{
+                reconstruirBlocoUmTom(lerBits(&l, k), bloco, k);
+            }
             inserirBloco(&img, lb, cb, bloco);
         }
     }
