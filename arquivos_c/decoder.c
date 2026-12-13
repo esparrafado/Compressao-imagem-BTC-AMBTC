@@ -21,6 +21,9 @@
 #define MENOR_EXPOENTE 7
 #define MAIOR_EXPOENTE 10
 
+int desfazerZigueZague(const unsigned valor);
+void validarNivel(const int nivel, const int maiorNivel);
+
 int main(int argc, char *argv[]){
 
     if (argc != 3){
@@ -48,6 +51,13 @@ int main(int argc, char *argv[]){
         exit(2);
     }
 
+    unsigned char parametroBase = lerBits(&l, 8);
+    unsigned char parametroIncremento = lerBits(&l, 8);
+    if (parametroBase > MAIOR_PARAMETRO_RICE || parametroIncremento > MAIOR_PARAMETRO_RICE){
+        puts("Cabeçalho do bitstream inválido");
+        exit(2);
+    }
+
     struct pgm img;
     img.tipo = 5;
     img.c = img.r = 1 << expoente;
@@ -59,24 +69,41 @@ int main(int argc, char *argv[]){
     }
 
     int blocosPorLado = img.c / TAM_BLOCO;
+    int maiorNivel = (1 << k) - 1;
+    int previsto = 1 << (k - 1);
     unsigned char bloco[PIXELS_BLOCO];
     struct blocoAMBTC b;
     struct blocoQuatroTons q;
 
     for (int lb = 0; lb < blocosPorLado; lb++){
         for (int cb = 0; cb < blocosPorLado; cb++){
-            if (lerBit(&l) == 0){
-                reconstruirBlocoUmTom(lerBits(&l, k), bloco, k);
+            int modo = MODO_UM_TOM;
+            if (lerBit(&l) == 1){
+                modo = (lerBit(&l) == 0) ? MODO_DOIS_TONS : MODO_QUATRO_TONS;
             }
-            else if (lerBit(&l) == 0){
-                b.a = lerBits(&l, k);
-                b.b = lerBits(&l, k);
+
+            int base = previsto + desfazerZigueZague(lerRice(&l, parametroBase));
+            validarNivel(base, maiorNivel);
+            previsto = base;
+
+            if (modo == MODO_UM_TOM){
+                reconstruirBlocoUmTom(base, bloco, k);
+            }
+            else if (modo == MODO_DOIS_TONS){
+                int alto = base + lerRice(&l, parametroIncremento);
+                validarNivel(alto, maiorNivel);
+                b.b = base;
+                b.a = alto;
                 b.mapa = lerBits(&l, PIXELS_BLOCO);
                 reconstruirBloco(&b, bloco, k);
             }
             else{
-                for (int t = 0; t < QTD_TONS_QUATRO; t++){
-                    q.nivel[t] = lerBits(&l, k);
+                int nivel = base;
+                q.nivel[0] = base;
+                for (int t = 1; t < QTD_TONS_QUATRO; t++){
+                    nivel += lerRice(&l, parametroIncremento);
+                    validarNivel(nivel, maiorNivel);
+                    q.nivel[t] = nivel;
                 }
                 for (int p = 0; p < PIXELS_BLOCO; p++){
                     q.rotulo[p] = lerBits(&l, 2);
@@ -92,4 +119,18 @@ int main(int argc, char *argv[]){
     free(img.pData);
 
     return 0;
+}
+
+int desfazerZigueZague(const unsigned valor){
+    if (valor % 2 == 0){
+        return valor / 2;
+    }
+    return -(int) ((valor + 1) / 2);
+}
+
+void validarNivel(const int nivel, const int maiorNivel){
+    if (nivel < 0 || nivel > maiorNivel){
+        puts("Nível de tom inválido no bitstream");
+        exit(2);
+    }
 }

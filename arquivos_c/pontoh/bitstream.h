@@ -17,6 +17,8 @@
 
 #include <stdio.h>
 
+#define MAIOR_QUOCIENTE_RICE 1024
+
 struct gravadorBits{
     FILE *fp;
     unsigned char byteAtual;
@@ -32,11 +34,13 @@ struct leitorBits{
 void abrirGravador(struct gravadorBits *const pg, const char *const nomeArquivo);
 void gravarBit(struct gravadorBits *const pg, const unsigned char bit);
 void gravarBits(struct gravadorBits *const pg, const unsigned valor, const unsigned char quantidade);
+void gravarRice(struct gravadorBits *const pg, const unsigned valor, const unsigned char parametro);
 void fecharGravador(struct gravadorBits *const pg);
 
 void abrirLeitor(struct leitorBits *const pl, const char *const nomeArquivo);
 unsigned char lerBit(struct leitorBits *const pl);
 unsigned lerBits(struct leitorBits *const pl, const unsigned char quantidade);
+unsigned lerRice(struct leitorBits *const pl, const unsigned char parametro);
 void fecharLeitor(struct leitorBits *const pl);
 
 #endif
