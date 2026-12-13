@@ -32,6 +32,12 @@ As imagens foram obtidas no formato TIFF (banco USC-SIPI). As 25 imagens em tons
 
 A conversão foi feita uma única vez, fora do projeto, e não faz parte do código entregue.
 
+## Origem do código
+
+| Arquivo | Origem |
+|---|---|
+| `pgm.c`, `pgm.h` | Funções de leitura e gravação de PGM fornecidas pelo professor. O corpo das funções não foi alterado; a equipe apenas separou o código em `.h` e `.c` (sem o `main`) para usá-lo nos três programas. |
+
 ## Como compilar
 
 (a preencher)
