@@ -48,6 +48,16 @@ void gravarBits(struct gravadorBits *const pg, const unsigned valor, const unsig
     }
 }
 
+void gravarRice(struct gravadorBits *const pg, const unsigned valor, const unsigned char parametro){
+    unsigned quociente = valor >> parametro;
+
+    for (unsigned u = 0; u < quociente; u++){
+        gravarBit(pg, 1);
+    }
+    gravarBit(pg, 0);
+    gravarBits(pg, valor, parametro);
+}
+
 void fecharGravador(struct gravadorBits *const pg){
     while (pg->qtdBitsNoByte != 0){
         gravarBit(pg, 0);
@@ -91,6 +101,20 @@ unsigned lerBits(struct leitorBits *const pl, const unsigned char quantidade){
     }
 
     return valor;
+}
+
+unsigned lerRice(struct leitorBits *const pl, const unsigned char parametro){
+    unsigned quociente = 0;
+
+    while (lerBit(pl) == 1){
+        quociente++;
+        if (quociente > MAIOR_QUOCIENTE_RICE){
+            puts("Código de Rice inválido no bitstream");
+            exit(2);
+        }
+    }
+
+    return (quociente << parametro) | lerBits(pl, parametro);
 }
 
 void fecharLeitor(struct leitorBits *const pl){

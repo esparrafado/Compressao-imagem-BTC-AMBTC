@@ -22,7 +22,8 @@
 #define NUMERO_MAGICO 0xB7
 #define MENOR_K 1
 #define MAIOR_K 8
-#define BITS_CABECALHO 24
+#define BITS_CABECALHO 40
+#define MAIOR_PARAMETRO_RICE 10
 #define QTD_TONS_QUATRO 4
 #define MODO_UM_TOM 0
 #define MODO_DOIS_TONS 1
