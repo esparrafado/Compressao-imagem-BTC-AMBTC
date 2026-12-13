@@ -1,6 +1,7 @@
 #!/bin/bash
 
-PARAMETROS="ambtc;bloco=4;k=8"
+K=7
+PARAMETROS="ambtc;bloco=4;k=$K"
 
 make || exit 1
 
@@ -9,7 +10,7 @@ mkdir -p resultados
 
 for arquivo in imagens/*.pgm; do
     nome=$(basename "$arquivo" .pgm)
-    ./encoder "$arquivo" "resultados/$nome.bin" > /dev/null || exit 1
+    ./encoder "$arquivo" "resultados/$nome.bin" $K > /dev/null || exit 1
     ./decoder "resultados/$nome.bin" "resultados/$nome.pgm" > /dev/null || exit 1
     ./avaliador "$arquivo" "resultados/$nome.pgm" "resultados/$nome.bin" "$PARAMETROS" > /dev/null || exit 1
 done

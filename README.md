@@ -20,6 +20,11 @@ Em construção.
 
 | Caminho | Conteúdo |
 |---|---|
+| `arquivos_c/` | Código-fonte (`.c`) |
+| `arquivos_c/pontoh/` | Cabeçalhos (`.h`) |
+| `pontoo/` | Objetos gerados pelo `make` (fora do repositório) |
+| `testes/` | Programas de teste |
+| `Makefile`, `rodar_tudo.sh` | Compilação e execução nas 39 imagens |
 | `imagens/` | As 39 imagens oficiais em PGM binário (P5) |
 | `resultados/` | Bitstreams (`.bin`) e imagens reconstruídas (`.pgm`) da versão registrada |
 | `resultados.csv` | Uma linha por imagem oficial, gerada pelo avaliador |
@@ -52,9 +57,11 @@ O `make clean` apaga os objetos e os executáveis.
 
 Uma imagem:
 
-    ./encoder imagens/boat.512.pgm boat.bin
+    ./encoder imagens/boat.512.pgm boat.bin 7
     ./decoder boat.bin boat_reconstruida.pgm
     ./avaliador imagens/boat.512.pgm boat_reconstruida.pgm boat.bin
+
+O terceiro argumento do codificador é o número de bits por tom, `k`, de 1 a 8 (padrão: 7).
 
 O avaliador mostra bytes, bpp, MSE e PSNR na tela e acrescenta uma linha ao `resultados.csv` (cria o arquivo, com a linha de cabeçalho, se ele não existir). Um quarto argumento opcional, sem vírgulas, vai para a coluna `parametros`.
 
@@ -70,7 +77,10 @@ O script compila, apaga o `resultados.csv` antigo, processa todas as imagens de 
 |---|---|---|
 | Número mágico | 8 | `0xB7`; o decodificador recusa arquivos que não começam com ele |
 | Expoente do lado | 8 | lado = 2^expoente (7 a 10, ou seja, 128 a 1024) |
-| Para cada bloco 4×4, em ordem de varredura | 32 | tom alto `a` (8 bits), tom baixo `b` (8 bits), mapa (16 bits, primeiro pixel no bit mais significativo) |
+| Bits por tom `k` | 8 | de 1 a 8 |
+| Para cada bloco 4×4, em ordem de varredura | 2k + 16 | nível do tom alto (k bits), nível do tom baixo (k bits), mapa (16 bits, primeiro pixel no bit mais significativo) |
+
+Cada tom é guardado como um nível de 0 a 2^k − 1: nível = arredondar(média do grupo × (2^k − 1) / 255), e o decodificador reconstrói o tom como arredondar(nível × 255 / (2^k − 1)). Com k = 8, nível e tom coincidem.
 
 No fim, o último byte é completado com zeros.
 
@@ -78,7 +88,10 @@ No fim, o último byte é completado com zeros.
 
 | # | Versão / melhoria | Commit | Cat. | bpp máximo | PSNR médio (dB) |
 |---|---|---|---|---|---|
-| 0 | AMBTC básico: blocos 4×4, tons de 8 bits, limiar na média | (preencher) | — (inválido na A: passa de 2,0) | 2,0002 | 33,28 (38 imagens; `ruler.512` tem PSNR infinito) |
+| 0 | AMBTC básico: blocos 4×4, tons de 8 bits, limiar na média | `73fd1b4` | — (inválido na A: passa de 2,0) | 2,0002 | 33,28 (38 imagens; `ruler.512` tem PSNR infinito) |
+| 1 | Melhoria 1: tons com 7 bits (quantização dos tons); 30 bits por bloco | (preencher) | A | 1,8754 | 32,86 (38 imagens; `ruler.512` tem PSNR infinito) |
+
+**Melhoria 1 — tons com k bits.** Com 8 bits por tom, os blocos sozinhos já custam exatamente 2,0 bpp, e qualquer byte de cabeçalho estoura o limite da Categoria A. Guardando cada tom com 7 bits, o bloco cai de 32 para 30 bits (1,875 bpp). Custo na qualidade: o PSNR médio das 37 imagens sem as duas especiais cai só de 32,43 para 32,38 dB; a maior perda é em `gray21.512` (64,53 → 50,76 dB), cujas faixas lisas dependem da precisão do tom.
 
 ## Declaração de uso de IA
 
@@ -94,9 +107,10 @@ No fim, o último byte é completado com zeros.
 
 *Verificação e adaptação:*
 
-- `testes/testeBitstream.c` grava e relê o bloco da Figura 3 do enunciado (bytes esperados `C2 19 C7 11`).
+- `testes/testeBitstream.c` grava e relê o bloco da Figura 3 do enunciado (bytes esperados `C2 19 C7 11`). Para rodar: `gcc -Wall -Iarquivos_c/pontoh -o testeBitstream testes/testeBitstream.c arquivos_c/bitstream.c && ./testeBitstream`.
 - O codificador, aplicado a uma imagem com o bloco da Figura 3, produz exatamente esses bytes depois do cabeçalho.
 - As 39 reconstruções foram comparadas pixel a pixel com uma implementação independente do AMBTC: todas idênticas.
+- Melhoria 1: com k = 8 as reconstruções são idênticas às do baseline; com k = 5, 7 e 8 elas coincidem com a implementação independente.
 - Entradas inválidas (imagem não quadrada, lado fora da lista, bitstream cortado ou de outro formato) são recusadas com mensagem.
 
 *Principais prompts:* (a preencher)

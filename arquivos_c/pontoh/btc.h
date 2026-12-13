@@ -20,6 +20,8 @@
 #define TAM_BLOCO 4
 #define PIXELS_BLOCO 16
 #define NUMERO_MAGICO 0xB7
+#define MENOR_K 1
+#define MAIOR_K 8
 
 struct blocoAMBTC{
     unsigned char a;
@@ -29,8 +31,9 @@ struct blocoAMBTC{
 
 void extrairBloco(struct pgm *const pimg, const int linBloco, const int colBloco, unsigned char *const bloco);
 void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco, const unsigned char *const bloco);
-void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb);
-void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco);
-unsigned char arredondarDivisao(const unsigned numerador, const unsigned denominador);
+void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k);
+void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k);
+unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k);
+unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k);
 
 #endif

@@ -14,7 +14,7 @@
 
 #include <stdio.h>
 #include <stdlib.h>
-#include "../bitstream.h"
+#include "bitstream.h"
 
 #define ARQUIVO_TESTE "testeBitstream.bin"
 

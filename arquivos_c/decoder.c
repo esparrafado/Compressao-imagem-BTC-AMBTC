@@ -42,6 +42,12 @@ int main(int argc, char *argv[]){
         exit(2);
     }
 
+    unsigned char k = lerBits(&l, 8);
+    if (k < MENOR_K || k > MAIOR_K){
+        puts("Cabeçalho do bitstream inválido");
+        exit(2);
+    }
+
     struct pgm img;
     img.tipo = 5;
     img.c = img.r = 1 << expoente;
@@ -58,10 +64,10 @@ int main(int argc, char *argv[]){
 
     for (int lb = 0; lb < blocosPorLado; lb++){
         for (int cb = 0; cb < blocosPorLado; cb++){
-            b.a = lerBits(&l, 8);
-            b.b = lerBits(&l, 8);
+            b.a = lerBits(&l, k);
+            b.b = lerBits(&l, k);
             b.mapa = lerBits(&l, PIXELS_BLOCO);
-            reconstruirBloco(&b, bloco);
+            reconstruirBloco(&b, bloco, k);
             inserirBloco(&img, lb, cb, bloco);
         }
     }

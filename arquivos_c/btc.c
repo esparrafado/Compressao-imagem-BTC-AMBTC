@@ -32,7 +32,7 @@ void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco
     }
 }
 
-void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb){
+void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k){
     unsigned soma = 0;
     for (int k = 0; k < PIXELS_BLOCO; k++){
         soma += *(bloco + k);
@@ -54,16 +54,25 @@ void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const p
     unsigned somaBaixo = soma - somaAlto;
     unsigned qtdBaixo = PIXELS_BLOCO - qtdAlto;
 
-    pb->a = arredondarDivisao(somaAlto, qtdAlto);
-    pb->b = (qtdBaixo) ? arredondarDivisao(somaBaixo, qtdBaixo) : pb->a;
+    pb->a = quantizarMedia(somaAlto, qtdAlto, k);
+    pb->b = (qtdBaixo) ? quantizarMedia(somaBaixo, qtdBaixo, k) : pb->a;
 }
 
-void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco){
-    for (int k = 0; k < PIXELS_BLOCO; k++){
-        *(bloco + k) = ((pb->mapa >> (PIXELS_BLOCO - 1 - k)) & 0x01) ? pb->a : pb->b;
+void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k){
+    unsigned char tomAlto = reconstruirTom(pb->a, k);
+    unsigned char tomBaixo = reconstruirTom(pb->b, k);
+
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        *(bloco + p) = ((pb->mapa >> (PIXELS_BLOCO - 1 - p)) & 0x01) ? tomAlto : tomBaixo;
     }
 }
 
-unsigned char arredondarDivisao(const unsigned numerador, const unsigned denominador){
-    return (unsigned char) ((2 * numerador + denominador) / (2 * denominador));
+unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k){
+    unsigned niveis = (1 << k) - 1;
+    return (unsigned char) ((2 * soma * niveis + 255 * qtd) / (2 * 255 * qtd));
+}
+
+unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k){
+    unsigned niveis = (1 << k) - 1;
+    return (unsigned char) ((2 * nivel * 255 + niveis) / (2 * niveis));
 }

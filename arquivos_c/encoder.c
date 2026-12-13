@@ -18,13 +18,21 @@
 #include "bitstream.h"
 #include "btc.h"
 
+#define K_PADRAO 7
+
 void validarImagem(const struct pgm *const pimg);
 unsigned char calcularExpoenteLado(const int lado);
 
 int main(int argc, char *argv[]){
 
-    if (argc != 3){
-        printf("Uso:\n\t%s <entrada.pgm> <saida.bin>\n", argv[0]);
+    if (argc != 3 && argc != 4){
+        printf("Uso:\n\t%s <entrada.pgm> <saida.bin> [bits por tom, de %d a %d]\n", argv[0], MENOR_K, MAIOR_K);
+        exit(1);
+    }
+
+    int k = (argc == 4) ? atoi(argv[3]) : K_PADRAO;
+    if (k < MENOR_K || k > MAIOR_K){
+        printf("Os bits por tom precisam estar entre %d e %d\n", MENOR_K, MAIOR_K);
         exit(1);
     }
 
@@ -37,6 +45,7 @@ int main(int argc, char *argv[]){
 
     gravarBits(&g, NUMERO_MAGICO, 8);
     gravarBits(&g, calcularExpoenteLado(img.c), 8);
+    gravarBits(&g, k, 8);
 
     int blocosPorLado = img.c / TAM_BLOCO;
     unsigned char bloco[PIXELS_BLOCO];
@@ -45,9 +54,9 @@ int main(int argc, char *argv[]){
     for (int lb = 0; lb < blocosPorLado; lb++){
         for (int cb = 0; cb < blocosPorLado; cb++){
             extrairBloco(&img, lb, cb, bloco);
-            codificarBloco(bloco, &b);
-            gravarBits(&g, b.a, 8);
-            gravarBits(&g, b.b, 8);
+            codificarBloco(bloco, &b, k);
+            gravarBits(&g, b.a, k);
+            gravarBits(&g, b.b, k);
             gravarBits(&g, b.mapa, PIXELS_BLOCO);
         }
     }
