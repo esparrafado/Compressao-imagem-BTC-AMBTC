@@ -29,11 +29,35 @@
 #define TAM_HISTOGRAMA 512
 #define PASSADAS 2
 
-struct analiseBloco{
+struct analiseRegiao{
     unsigned char umTom;
-    struct blocoAMBTC doisTons;
+    struct regiaoDoisTons doisTons;
     struct blocoQuatroTons quatroTons;
     int erro[QTD_MODOS];
+};
+
+struct arvore{
+    int nosPorLado[QTD_NIVEIS];
+    int qtdNos[QTD_NIVEIS];
+    struct analiseRegiao *pAnalise[QTD_NIVEIS];
+    double *pCusto[QTD_NIVEIS];
+};
+
+struct decisao{
+    unsigned char *pDivide[QTD_NIVEIS];
+    unsigned char *pModo[QTD_NIVEIS];
+};
+
+struct contagemBits{
+    int total;
+    int bitsFixos;
+    int bitsTons;
+    int qtdTons;
+    int previsto;
+    int histogramaBase[TAM_HISTOGRAMA];
+    int histogramaIncremento[TAM_HISTOGRAMA];
+    unsigned char parametroBase;
+    unsigned char parametroIncremento;
 };
 
 struct troca{
@@ -42,32 +66,36 @@ struct troca{
     double custo;
 };
 
-struct contagemBits{
-    int total;
-    int bitsTons;
-    int qtdTons;
-    unsigned char parametroBase;
-    unsigned char parametroIncremento;
-};
-
 void validarImagem(const struct pgm *const pimg);
 unsigned char calcularExpoenteLado(const int lado);
-void analisarImagem(struct pgm *const pimg, struct analiseBloco *const pAnalise, const unsigned char k);
-int calcularBitsFixos(const int modo);
+void criarArvore(struct arvore *const pa, const int ladoImagem);
+void liberarArvore(struct arvore *const pa);
+void criarDecisao(struct decisao *const pd, const struct arvore *const pa);
+void liberarDecisao(struct decisao *const pd);
+void copiarDecisao(struct decisao *const pDestino, const struct decisao *const pOrigem, const struct arvore *const pa);
+void copiarSubarvore(struct decisao *const pDestino, const struct decisao *const pOrigem, const struct arvore *const pa, const int nivel, const int lin, const int col);
+int calcularIndice(const struct arvore *const pa, const int nivel, const int lin, const int col);
+void analisarImagem(struct pgm *const pimg, struct arvore *const pa, const unsigned char k);
+int calcularQtdModos(const int nivel);
+int calcularBitsFixos(const int nivel, const int modo);
 int calcularQtdTons(const int modo);
-double estimarBitsModo(const int modo, const double custoTom);
-void escolherModos(const struct analiseBloco *const pAnalise, const int qtdBlocos, const double lambda, const double custoTom, unsigned char *const pModos);
+double estimarBitsFolha(const int nivel, const int modo, const double custoTom);
+void escolherDecisao(struct arvore *const pa, const double lambda, const double custoTom, struct decisao *const pd);
 unsigned zigueZague(const int diferenca);
-unsigned char nivelBase(const struct analiseBloco *const pa, const int modo);
+unsigned char nivelBase(const struct analiseRegiao *const pr, const int modo);
 int calcularBitsRice(const unsigned valor, const int parametro);
 unsigned char escolherParametroRice(const int *const histograma, int *const pBits);
-void contarBits(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const unsigned char *const pModos, struct contagemBits *const pc);
-int controlarTaxa(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const int bitsMaximos, const double custoTom, unsigned char *const pModos);
-int aproveitarSobra(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const int bitsMaximos, const double custoTom, int bits, unsigned char *const pModos, const unsigned char *const pModosBaixo);
-void aplicarTrocas(const struct troca *const pTrocas, const int qtdLivres, const int qtdAplicadas, const unsigned char *const pModosBaixo, unsigned char *const pModos);
+void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, struct contagemBits *const pc);
+void contarBits(const struct arvore *const pa, const struct decisao *const pd, const unsigned char k, struct contagemBits *const pc);
+void medirNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const double custoTom, int *const pErro, double *const pBits);
+int controlarTaxa(struct arvore *const pa, const unsigned char k, const int bitsMaximos, const double custoTom, struct decisao *const pd);
+int aproveitarSobra(struct arvore *const pa, const unsigned char k, const int bitsMaximos, const double custoTom, int bits, struct decisao *const pd, const struct decisao *const pdBaixo);
+void aplicarTrocas(const struct arvore *const pa, const struct troca *const pTrocas, const int qtdAplicadas, const struct decisao *const pdBaixo, struct decisao *const pd);
 int compararTrocas(const void *x, const void *y);
-long long somarErros(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char *const pModos);
-void gravarBitstream(const char *const nomeArquivo, const struct analiseBloco *const pAnalise, const unsigned char *const pModos, const int qtdBlocos, const unsigned char expoente, const unsigned char k, const struct contagemBits *const pc);
+long long somarErros(const struct arvore *const pa, const struct decisao *const pd);
+void gravarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const unsigned char k, struct contagemBits *const pc, struct gravadorBits *const pg);
+void gravarBitstream(const char *const nomeArquivo, const struct arvore *const pa, const struct decisao *const pd, const unsigned char expoente, const unsigned char k, struct contagemBits *const pc);
+void contarFolhas(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, int folhas[][QTD_MODOS]);
 
 int main(int argc, char *argv[]){
 
@@ -102,21 +130,12 @@ int main(int argc, char *argv[]){
     readPGMImage(&img, argv[1]);
     validarImagem(&img);
 
-    int blocosPorLado = img.c / TAM_BLOCO;
-    int qtdBlocos = blocosPorLado * blocosPorLado;
     int bitsMaximos = (img.c * img.r * bppMaximo / 8) * 8;
 
-    struct analiseBloco *pAnalise;
-    unsigned char *pModos;
-
-    if (!(pAnalise = (struct analiseBloco *) malloc(qtdBlocos * sizeof(struct analiseBloco)))){
-        puts("Não há memória disponível");
-        exit(1);
-    }
-    if (!(pModos = (unsigned char *) malloc(qtdBlocos * sizeof(unsigned char)))){
-        puts("Não há memória disponível");
-        exit(1);
-    }
+    struct arvore a;
+    struct decisao d;
+    criarArvore(&a, img.c);
+    criarDecisao(&d, &a);
 
     int melhorK = menorK;
     double melhorCustoTom = menorK;
@@ -124,19 +143,19 @@ int main(int argc, char *argv[]){
     struct contagemBits contagem;
 
     for (int k = menorK; k <= maiorK; k++){
-        analisarImagem(&img, pAnalise, k);
+        analisarImagem(&img, &a, k);
         double custoTom = k;
 
         for (int passada = 0; passada < PASSADAS; passada++){
-            controlarTaxa(pAnalise, qtdBlocos, k, bitsMaximos, custoTom, pModos);
-            long long erro = somarErros(pAnalise, qtdBlocos, pModos);
+            controlarTaxa(&a, k, bitsMaximos, custoTom, &d);
+            long long erro = somarErros(&a, &d);
             if (menorErro < 0 || erro < menorErro){
                 menorErro = erro;
                 melhorK = k;
                 melhorCustoTom = custoTom;
             }
 
-            contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
+            contarBits(&a, &d, k, &contagem);
             custoTom = (double) contagem.bitsTons / contagem.qtdTons;
             if (custoTom < 1){
                 custoTom = 1;
@@ -144,25 +163,34 @@ int main(int argc, char *argv[]){
         }
     }
 
-    analisarImagem(&img, pAnalise, melhorK);
-    controlarTaxa(pAnalise, qtdBlocos, melhorK, bitsMaximos, melhorCustoTom, pModos);
-    contarBits(pAnalise, qtdBlocos, melhorK, pModos, &contagem);
+    analisarImagem(&img, &a, melhorK);
+    controlarTaxa(&a, melhorK, bitsMaximos, melhorCustoTom, &d);
+    contarBits(&a, &d, melhorK, &contagem);
     if (contagem.total > bitsMaximos){
         puts("Não foi possível respeitar o limite da categoria");
         exit(3);
     }
-    gravarBitstream(argv[2], pAnalise, pModos, qtdBlocos, calcularExpoenteLado(img.c), melhorK, &contagem);
+    gravarBitstream(argv[2], &a, &d, calcularExpoenteLado(img.c), melhorK, &contagem);
 
-    int qtdPorModo[QTD_MODOS] = {0, 0, 0};
-    for (int i = 0; i < qtdBlocos; i++){
-        qtdPorModo[*(pModos + i)]++;
+    int folhas[QTD_NIVEIS][QTD_MODOS] = {{0}};
+    for (int lin = 0; lin < a.nosPorLado[0]; lin++){
+        for (int col = 0; col < a.nosPorLado[0]; col++){
+            contarFolhas(&a, &d, 0, lin, col, folhas);
+        }
     }
     printf("k escolhido: %d\n", melhorK);
-    printf("Blocos de um tom: %d; de dois tons: %d; de quatro tons: %d\n", qtdPorModo[MODO_UM_TOM], qtdPorModo[MODO_DOIS_TONS], qtdPorModo[MODO_QUATRO_TONS]);
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        int lado = calcularLado(nivel);
+        printf("Blocos %dx%d de um tom: %d; de dois tons: %d", lado, lado, folhas[nivel][MODO_UM_TOM], folhas[nivel][MODO_DOIS_TONS]);
+        if (nivel == NIVEL_QUATRO_TONS){
+            printf("; de quatro tons: %d", folhas[nivel][MODO_QUATRO_TONS]);
+        }
+        printf("\n");
+    }
     printf("Bits por tom, em media: %.2f\n", (double) contagem.bitsTons / contagem.qtdTons);
 
-    free(pAnalise);
-    free(pModos);
+    liberarDecisao(&d);
+    liberarArvore(&a);
     free(img.pData);
 
     return 0;
@@ -195,39 +223,125 @@ unsigned char calcularExpoenteLado(const int lado){
     return expoente;
 }
 
-void analisarImagem(struct pgm *const pimg, struct analiseBloco *const pAnalise, const unsigned char k){
-    int blocosPorLado = pimg->c / TAM_BLOCO;
-    unsigned char bloco[PIXELS_BLOCO];
-    unsigned char reconstruido[PIXELS_BLOCO];
+void criarArvore(struct arvore *const pa, const int ladoImagem){
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        pa->nosPorLado[nivel] = ladoImagem / calcularLado(nivel);
+        pa->qtdNos[nivel] = pa->nosPorLado[nivel] * pa->nosPorLado[nivel];
 
-    for (int lb = 0; lb < blocosPorLado; lb++){
-        for (int cb = 0; cb < blocosPorLado; cb++){
-            struct analiseBloco *pa = pAnalise + lb * blocosPorLado + cb;
-            extrairBloco(pimg, lb, cb, bloco);
-
-            pa->umTom = codificarBlocoUmTom(bloco, k);
-            reconstruirBlocoUmTom(pa->umTom, reconstruido, k);
-            pa->erro[MODO_UM_TOM] = calcularErroBloco(bloco, reconstruido);
-
-            codificarBloco(bloco, &pa->doisTons, k);
-            reconstruirBloco(&pa->doisTons, reconstruido, k);
-            pa->erro[MODO_DOIS_TONS] = calcularErroBloco(bloco, reconstruido);
-
-            codificarBlocoQuatroTons(bloco, &pa->quatroTons, k);
-            reconstruirBlocoQuatroTons(&pa->quatroTons, reconstruido, k);
-            pa->erro[MODO_QUATRO_TONS] = calcularErroBloco(bloco, reconstruido);
+        if (!(pa->pAnalise[nivel] = (struct analiseRegiao *) malloc(pa->qtdNos[nivel] * sizeof(struct analiseRegiao)))){
+            puts("Não há memória disponível");
+            exit(1);
+        }
+        if (!(pa->pCusto[nivel] = (double *) malloc(pa->qtdNos[nivel] * sizeof(double)))){
+            puts("Não há memória disponível");
+            exit(1);
         }
     }
 }
 
-int calcularBitsFixos(const int modo){
+void liberarArvore(struct arvore *const pa){
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        free(pa->pAnalise[nivel]);
+        free(pa->pCusto[nivel]);
+    }
+}
+
+void criarDecisao(struct decisao *const pd, const struct arvore *const pa){
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        if (!(pd->pDivide[nivel] = (unsigned char *) calloc(pa->qtdNos[nivel], sizeof(unsigned char)))){
+            puts("Não há memória disponível");
+            exit(1);
+        }
+        if (!(pd->pModo[nivel] = (unsigned char *) calloc(pa->qtdNos[nivel], sizeof(unsigned char)))){
+            puts("Não há memória disponível");
+            exit(1);
+        }
+    }
+}
+
+void liberarDecisao(struct decisao *const pd){
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        free(pd->pDivide[nivel]);
+        free(pd->pModo[nivel]);
+    }
+}
+
+void copiarDecisao(struct decisao *const pDestino, const struct decisao *const pOrigem, const struct arvore *const pa){
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        for (int i = 0; i < pa->qtdNos[nivel]; i++){
+            *(pDestino->pDivide[nivel] + i) = *(pOrigem->pDivide[nivel] + i);
+            *(pDestino->pModo[nivel] + i) = *(pOrigem->pModo[nivel] + i);
+        }
+    }
+}
+
+void copiarSubarvore(struct decisao *const pDestino, const struct decisao *const pOrigem, const struct arvore *const pa, const int nivel, const int lin, const int col){
+    int i = calcularIndice(pa, nivel, lin, col);
+    *(pDestino->pDivide[nivel] + i) = *(pOrigem->pDivide[nivel] + i);
+    *(pDestino->pModo[nivel] + i) = *(pOrigem->pModo[nivel] + i);
+
+    if (nivel + 1 < QTD_NIVEIS){
+        for (int filho = 0; filho < 4; filho++){
+            copiarSubarvore(pDestino, pOrigem, pa, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2);
+        }
+    }
+}
+
+int calcularIndice(const struct arvore *const pa, const int nivel, const int lin, const int col){
+    return lin * pa->nosPorLado[nivel] + col;
+}
+
+void analisarImagem(struct pgm *const pimg, struct arvore *const pa, const unsigned char k){
+    unsigned char regiao[MAX_PIXELS];
+    unsigned char reconstruida[MAX_PIXELS];
+
+    for (int nivel = 0; nivel < QTD_NIVEIS; nivel++){
+        int lado = calcularLado(nivel);
+        int qtdPixels = lado * lado;
+
+        for (int lin = 0; lin < pa->nosPorLado[nivel]; lin++){
+            for (int col = 0; col < pa->nosPorLado[nivel]; col++){
+                struct analiseRegiao *pr = pa->pAnalise[nivel] + calcularIndice(pa, nivel, lin, col);
+                extrairRegiao(pimg, lin * lado, col * lado, lado, regiao);
+
+                pr->umTom = codificarUmTom(regiao, qtdPixels, k);
+                reconstruirUmTom(pr->umTom, reconstruida, qtdPixels, k);
+                pr->erro[MODO_UM_TOM] = calcularErro(regiao, reconstruida, qtdPixels);
+
+                codificarDoisTons(regiao, qtdPixels, k, &pr->doisTons);
+                reconstruirDoisTons(&pr->doisTons, reconstruida, qtdPixels, k);
+                pr->erro[MODO_DOIS_TONS] = calcularErro(regiao, reconstruida, qtdPixels);
+
+                if (nivel == NIVEL_QUATRO_TONS){
+                    codificarQuatroTons(regiao, &pr->quatroTons, k);
+                    reconstruirQuatroTons(&pr->quatroTons, reconstruida, k);
+                    pr->erro[MODO_QUATRO_TONS] = calcularErro(regiao, reconstruida, qtdPixels);
+                }
+            }
+        }
+    }
+}
+
+int calcularQtdModos(const int nivel){
+    return (nivel == NIVEL_QUATRO_TONS) ? 3 : 2;
+}
+
+int calcularBitsFixos(const int nivel, const int modo){
+    int lado = calcularLado(nivel);
+    int bits = (nivel + 1 < QTD_NIVEIS) ? 1 : 0;
+
     if (modo == MODO_UM_TOM){
-        return 1;
+        bits += 1;
     }
-    if (modo == MODO_DOIS_TONS){
-        return 2 + PIXELS_BLOCO;
+    else if (modo == MODO_DOIS_TONS){
+        bits += (nivel == NIVEL_QUATRO_TONS) ? 2 : 1;
+        bits += lado * lado;
     }
-    return 2 + 2 * PIXELS_BLOCO;
+    else{
+        bits += 2 + 2 * PIXELS_QUATRO_TONS;
+    }
+
+    return bits;
 }
 
 int calcularQtdTons(const int modo){
@@ -240,24 +354,45 @@ int calcularQtdTons(const int modo){
     return QTD_TONS_QUATRO;
 }
 
-double estimarBitsModo(const int modo, const double custoTom){
-    return calcularBitsFixos(modo) + calcularQtdTons(modo) * custoTom;
+double estimarBitsFolha(const int nivel, const int modo, const double custoTom){
+    return calcularBitsFixos(nivel, modo) + calcularQtdTons(modo) * custoTom;
 }
 
-void escolherModos(const struct analiseBloco *const pAnalise, const int qtdBlocos, const double lambda, const double custoTom, unsigned char *const pModos){
-    for (int i = 0; i < qtdBlocos; i++){
-        int melhorModo = MODO_UM_TOM;
-        double menorCusto = (pAnalise + i)->erro[MODO_UM_TOM] + lambda * estimarBitsModo(MODO_UM_TOM, custoTom);
+void escolherDecisao(struct arvore *const pa, const double lambda, const double custoTom, struct decisao *const pd){
+    for (int nivel = QTD_NIVEIS - 1; nivel >= 0; nivel--){
+        for (int lin = 0; lin < pa->nosPorLado[nivel]; lin++){
+            for (int col = 0; col < pa->nosPorLado[nivel]; col++){
+                int i = calcularIndice(pa, nivel, lin, col);
+                const struct analiseRegiao *pr = pa->pAnalise[nivel] + i;
 
-        for (int modo = MODO_DOIS_TONS; modo < QTD_MODOS; modo++){
-            double custo = (pAnalise + i)->erro[modo] + lambda * estimarBitsModo(modo, custoTom);
-            if (custo < menorCusto){
-                menorCusto = custo;
-                melhorModo = modo;
+                int melhorModo = MODO_UM_TOM;
+                double menorCusto = pr->erro[MODO_UM_TOM] + lambda * estimarBitsFolha(nivel, MODO_UM_TOM, custoTom);
+
+                for (int modo = MODO_DOIS_TONS; modo < calcularQtdModos(nivel); modo++){
+                    double custo = pr->erro[modo] + lambda * estimarBitsFolha(nivel, modo, custoTom);
+                    if (custo < menorCusto){
+                        menorCusto = custo;
+                        melhorModo = modo;
+                    }
+                }
+
+                *(pd->pModo[nivel] + i) = melhorModo;
+                *(pd->pDivide[nivel] + i) = 0;
+
+                if (nivel + 1 < QTD_NIVEIS){
+                    double custoDividir = lambda;
+                    for (int filho = 0; filho < 4; filho++){
+                        custoDividir += *(pa->pCusto[nivel + 1] + calcularIndice(pa, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2));
+                    }
+                    if (custoDividir < menorCusto){
+                        menorCusto = custoDividir;
+                        *(pd->pDivide[nivel] + i) = 1;
+                    }
+                }
+
+                *(pa->pCusto[nivel] + i) = menorCusto;
             }
         }
-
-        *(pModos + i) = melhorModo;
     }
 }
 
@@ -268,14 +403,14 @@ unsigned zigueZague(const int diferenca){
     return -2 * diferenca - 1;
 }
 
-unsigned char nivelBase(const struct analiseBloco *const pa, const int modo){
+unsigned char nivelBase(const struct analiseRegiao *const pr, const int modo){
     if (modo == MODO_UM_TOM){
-        return pa->umTom;
+        return pr->umTom;
     }
     if (modo == MODO_DOIS_TONS){
-        return pa->doisTons.b;
+        return pr->doisTons.baixo;
     }
-    return pa->quatroTons.nivel[0];
+    return pr->quatroTons.nivel[0];
 }
 
 int calcularBitsRice(const unsigned valor, const int parametro){
@@ -301,46 +436,79 @@ unsigned char escolherParametroRice(const int *const histograma, int *const pBit
     return melhorParametro;
 }
 
-void contarBits(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const unsigned char *const pModos, struct contagemBits *const pc){
-    int histogramaBase[TAM_HISTOGRAMA] = {0};
-    int histogramaIncremento[TAM_HISTOGRAMA] = {0};
-    int bitsFixos = BITS_CABECALHO;
-    int previsto = 1 << (k - 1);
+void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, struct contagemBits *const pc){
+    int i = calcularIndice(pa, nivel, lin, col);
 
-    pc->qtdTons = 0;
-
-    for (int i = 0; i < qtdBlocos; i++){
-        const struct analiseBloco *pa = pAnalise + i;
-        int modo = *(pModos + i);
-        int base = nivelBase(pa, modo);
-
-        histogramaBase[zigueZague(base - previsto)]++;
-        previsto = base;
-        bitsFixos += calcularBitsFixos(modo);
-        pc->qtdTons += calcularQtdTons(modo);
-
-        if (modo == MODO_DOIS_TONS){
-            histogramaIncremento[pa->doisTons.a - pa->doisTons.b]++;
+    if (nivel + 1 < QTD_NIVEIS && *(pd->pDivide[nivel] + i)){
+        pc->bitsFixos += 1;
+        for (int filho = 0; filho < 4; filho++){
+            contarNo(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, pc);
         }
-        else if (modo == MODO_QUATRO_TONS){
-            for (int t = 1; t < QTD_TONS_QUATRO; t++){
-                histogramaIncremento[pa->quatroTons.nivel[t] - pa->quatroTons.nivel[t - 1]]++;
-            }
+        return;
+    }
+
+    const struct analiseRegiao *pr = pa->pAnalise[nivel] + i;
+    int modo = *(pd->pModo[nivel] + i);
+    int base = nivelBase(pr, modo);
+
+    pc->bitsFixos += calcularBitsFixos(nivel, modo);
+    pc->qtdTons += calcularQtdTons(modo);
+    pc->histogramaBase[zigueZague(base - pc->previsto)]++;
+    pc->previsto = base;
+
+    if (modo == MODO_DOIS_TONS){
+        pc->histogramaIncremento[pr->doisTons.alto - pr->doisTons.baixo]++;
+    }
+    else if (modo == MODO_QUATRO_TONS){
+        for (int t = 1; t < QTD_TONS_QUATRO; t++){
+            pc->histogramaIncremento[pr->quatroTons.nivel[t] - pr->quatroTons.nivel[t - 1]]++;
+        }
+    }
+}
+
+void contarBits(const struct arvore *const pa, const struct decisao *const pd, const unsigned char k, struct contagemBits *const pc){
+    for (int v = 0; v < TAM_HISTOGRAMA; v++){
+        pc->histogramaBase[v] = 0;
+        pc->histogramaIncremento[v] = 0;
+    }
+    pc->bitsFixos = BITS_CABECALHO;
+    pc->qtdTons = 0;
+    pc->previsto = 1 << (k - 1);
+
+    for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
+        for (int col = 0; col < pa->nosPorLado[0]; col++){
+            contarNo(pa, pd, 0, lin, col, pc);
         }
     }
 
     int bitsBase, bitsIncremento;
-    pc->parametroBase = escolherParametroRice(histogramaBase, &bitsBase);
-    pc->parametroIncremento = escolherParametroRice(histogramaIncremento, &bitsIncremento);
+    pc->parametroBase = escolherParametroRice(pc->histogramaBase, &bitsBase);
+    pc->parametroIncremento = escolherParametroRice(pc->histogramaIncremento, &bitsIncremento);
     pc->bitsTons = bitsBase + bitsIncremento;
-    pc->total = bitsFixos + pc->bitsTons;
+    pc->total = pc->bitsFixos + pc->bitsTons;
 }
 
-int controlarTaxa(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const int bitsMaximos, const double custoTom, unsigned char *const pModos){
+void medirNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const double custoTom, int *const pErro, double *const pBits){
+    int i = calcularIndice(pa, nivel, lin, col);
+
+    if (nivel + 1 < QTD_NIVEIS && *(pd->pDivide[nivel] + i)){
+        *pBits += 1;
+        for (int filho = 0; filho < 4; filho++){
+            medirNo(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, custoTom, pErro, pBits);
+        }
+        return;
+    }
+
+    int modo = *(pd->pModo[nivel] + i);
+    *pErro += (pa->pAnalise[nivel] + i)->erro[modo];
+    *pBits += estimarBitsFolha(nivel, modo, custoTom);
+}
+
+int controlarTaxa(struct arvore *const pa, const unsigned char k, const int bitsMaximos, const double custoTom, struct decisao *const pd){
     struct contagemBits contagem;
 
-    escolherModos(pAnalise, qtdBlocos, LAMBDA_MINIMO, custoTom, pModos);
-    contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
+    escolherDecisao(pa, LAMBDA_MINIMO, custoTom, pd);
+    contarBits(pa, pd, k, &contagem);
     if (contagem.total <= bitsMaximos){
         return contagem.total;
     }
@@ -348,8 +516,8 @@ int controlarTaxa(const struct analiseBloco *const pAnalise, const int qtdBlocos
     double lambdaBaixo = LAMBDA_MINIMO;
     double lambdaAlto = LAMBDA_MAXIMO;
 
-    escolherModos(pAnalise, qtdBlocos, lambdaAlto, custoTom, pModos);
-    contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
+    escolherDecisao(pa, lambdaAlto, custoTom, pd);
+    contarBits(pa, pd, k, &contagem);
     if (contagem.total > bitsMaximos){
         puts("Não foi possível respeitar o limite da categoria");
         exit(3);
@@ -357,8 +525,8 @@ int controlarTaxa(const struct analiseBloco *const pAnalise, const int qtdBlocos
 
     for (int iteracao = 0; iteracao < ITERACOES_BUSCA; iteracao++){
         double lambdaMeio = sqrt(lambdaBaixo * lambdaAlto);
-        escolherModos(pAnalise, qtdBlocos, lambdaMeio, custoTom, pModos);
-        contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
+        escolherDecisao(pa, lambdaMeio, custoTom, pd);
+        contarBits(pa, pd, k, &contagem);
         if (contagem.total <= bitsMaximos){
             lambdaAlto = lambdaMeio;
         }
@@ -367,80 +535,74 @@ int controlarTaxa(const struct analiseBloco *const pAnalise, const int qtdBlocos
         }
     }
 
-    unsigned char *pModosBaixo;
-    if (!(pModosBaixo = (unsigned char *) malloc(qtdBlocos * sizeof(unsigned char)))){
-        puts("Não há memória disponível");
-        exit(1);
-    }
+    struct decisao dBaixo;
+    criarDecisao(&dBaixo, pa);
 
-    escolherModos(pAnalise, qtdBlocos, lambdaBaixo, custoTom, pModosBaixo);
-    escolherModos(pAnalise, qtdBlocos, lambdaAlto, custoTom, pModos);
-    contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
-    int bits = aproveitarSobra(pAnalise, qtdBlocos, k, bitsMaximos, custoTom, contagem.total, pModos, pModosBaixo);
+    escolherDecisao(pa, lambdaBaixo, custoTom, &dBaixo);
+    escolherDecisao(pa, lambdaAlto, custoTom, pd);
+    contarBits(pa, pd, k, &contagem);
+    int bits = aproveitarSobra(pa, k, bitsMaximos, custoTom, contagem.total, pd, &dBaixo);
 
-    free(pModosBaixo);
+    liberarDecisao(&dBaixo);
     return bits;
 }
 
-int aproveitarSobra(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char k, const int bitsMaximos, const double custoTom, int bits, unsigned char *const pModos, const unsigned char *const pModosBaixo){
+int aproveitarSobra(struct arvore *const pa, const unsigned char k, const int bitsMaximos, const double custoTom, int bits, struct decisao *const pd, const struct decisao *const pdBaixo){
+    int qtdRegioes = pa->qtdNos[0];
     struct troca *pTrocas;
-    unsigned char *pTeste;
-    if (!(pTrocas = (struct troca *) malloc(qtdBlocos * sizeof(struct troca)))){
-        puts("Não há memória disponível");
-        exit(1);
-    }
-    if (!(pTeste = (unsigned char *) calloc(qtdBlocos, sizeof(unsigned char)))){
+    if (!(pTrocas = (struct troca *) malloc(qtdRegioes * sizeof(struct troca)))){
         puts("Não há memória disponível");
         exit(1);
     }
 
     int qtdLivres = 0;
-    for (int i = 0; i < qtdBlocos; i++){
-        int modoAtual = *(pModos + i);
-        int modoNovo = *(pModosBaixo + i);
-        int ganho = (pAnalise + i)->erro[modoAtual] - (pAnalise + i)->erro[modoNovo];
-        double custo = estimarBitsModo(modoNovo, custoTom) - estimarBitsModo(modoAtual, custoTom);
-        if (modoAtual != modoNovo && ganho >= 0 && custo <= 0){
-            (pTrocas + qtdLivres)->indice = i;
-            qtdLivres++;
-        }
-    }
+    int qtdTrocas = 0;
 
-    int qtdTrocas = qtdLivres;
-    for (int i = 0; i < qtdBlocos; i++){
-        int modoAtual = *(pModos + i);
-        int modoNovo = *(pModosBaixo + i);
-        int ganho = (pAnalise + i)->erro[modoAtual] - (pAnalise + i)->erro[modoNovo];
-        double custo = estimarBitsModo(modoNovo, custoTom) - estimarBitsModo(modoAtual, custoTom);
-        if (modoAtual != modoNovo && ganho > 0 && custo > 0){
-            (pTrocas + qtdTrocas)->indice = i;
-            (pTrocas + qtdTrocas)->ganho = ganho;
-            (pTrocas + qtdTrocas)->custo = custo;
-            qtdTrocas++;
+    for (int etapa = 0; etapa < 2; etapa++){
+        for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
+            for (int col = 0; col < pa->nosPorLado[0]; col++){
+                int erroAtual = 0, erroNovo = 0;
+                double bitsAtual = 0, bitsNovo = 0;
+                medirNo(pa, pd, 0, lin, col, custoTom, &erroAtual, &bitsAtual);
+                medirNo(pa, pdBaixo, 0, lin, col, custoTom, &erroNovo, &bitsNovo);
+
+                int ganho = erroAtual - erroNovo;
+                double custo = bitsNovo - bitsAtual;
+                int livre = (ganho >= 0 && custo <= 0 && (ganho > 0 || custo < 0));
+                int candidata = (ganho > 0 && custo > 0);
+
+                if ((etapa == 0 && livre) || (etapa == 1 && candidata)){
+                    (pTrocas + qtdTrocas)->indice = calcularIndice(pa, 0, lin, col);
+                    (pTrocas + qtdTrocas)->ganho = ganho;
+                    (pTrocas + qtdTrocas)->custo = custo;
+                    qtdTrocas++;
+                }
+            }
+        }
+        if (etapa == 0){
+            qtdLivres = qtdTrocas;
         }
     }
 
     qsort(pTrocas + qtdLivres, qtdTrocas - qtdLivres, sizeof(struct troca), compararTrocas);
 
+    struct decisao dTeste;
     struct contagemBits contagem;
-    for (int i = 0; i < qtdBlocos; i++){
-        *(pTeste + i) = *(pModos + i);
-    }
-    aplicarTrocas(pTrocas, qtdLivres, 0, pModosBaixo, pTeste);
-    contarBits(pAnalise, qtdBlocos, k, pTeste, &contagem);
+    criarDecisao(&dTeste, pa);
+
+    copiarDecisao(&dTeste, pd, pa);
+    aplicarTrocas(pa, pTrocas, qtdLivres, pdBaixo, &dTeste);
+    contarBits(pa, &dTeste, k, &contagem);
 
     if (contagem.total <= bitsMaximos){
         int menor = 0;
         int maior = qtdTrocas - qtdLivres;
-        bits = contagem.total;
 
         while (menor < maior){
             int meio = (menor + maior + 1) / 2;
-            for (int i = 0; i < qtdBlocos; i++){
-                *(pTeste + i) = *(pModos + i);
-            }
-            aplicarTrocas(pTrocas, qtdLivres, meio, pModosBaixo, pTeste);
-            contarBits(pAnalise, qtdBlocos, k, pTeste, &contagem);
+            copiarDecisao(&dTeste, pd, pa);
+            aplicarTrocas(pa, pTrocas, qtdLivres + meio, pdBaixo, &dTeste);
+            contarBits(pa, &dTeste, k, &contagem);
             if (contagem.total <= bitsMaximos){
                 menor = meio;
             }
@@ -449,20 +611,20 @@ int aproveitarSobra(const struct analiseBloco *const pAnalise, const int qtdBloc
             }
         }
 
-        aplicarTrocas(pTrocas, qtdLivres, menor, pModosBaixo, pModos);
-        contarBits(pAnalise, qtdBlocos, k, pModos, &contagem);
+        aplicarTrocas(pa, pTrocas, qtdLivres + menor, pdBaixo, pd);
+        contarBits(pa, pd, k, &contagem);
         bits = contagem.total;
     }
 
+    liberarDecisao(&dTeste);
     free(pTrocas);
-    free(pTeste);
     return bits;
 }
 
-void aplicarTrocas(const struct troca *const pTrocas, const int qtdLivres, const int qtdAplicadas, const unsigned char *const pModosBaixo, unsigned char *const pModos){
-    for (int t = 0; t < qtdLivres + qtdAplicadas; t++){
+void aplicarTrocas(const struct arvore *const pa, const struct troca *const pTrocas, const int qtdAplicadas, const struct decisao *const pdBaixo, struct decisao *const pd){
+    for (int t = 0; t < qtdAplicadas; t++){
         int i = (pTrocas + t)->indice;
-        *(pModos + i) = *(pModosBaixo + i);
+        copiarSubarvore(pd, pdBaixo, pa, 0, i / pa->nosPorLado[0], i % pa->nosPorLado[0]);
     }
 }
 
@@ -479,15 +641,70 @@ int compararTrocas(const void *x, const void *y){
     return p->indice - q->indice;
 }
 
-long long somarErros(const struct analiseBloco *const pAnalise, const int qtdBlocos, const unsigned char *const pModos){
+long long somarErros(const struct arvore *const pa, const struct decisao *const pd){
     long long erro = 0;
-    for (int i = 0; i < qtdBlocos; i++){
-        erro += (pAnalise + i)->erro[*(pModos + i)];
+    for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
+        for (int col = 0; col < pa->nosPorLado[0]; col++){
+            int erroRegiao = 0;
+            double bits = 0;
+            medirNo(pa, pd, 0, lin, col, 0, &erroRegiao, &bits);
+            erro += erroRegiao;
+        }
     }
     return erro;
 }
 
-void gravarBitstream(const char *const nomeArquivo, const struct analiseBloco *const pAnalise, const unsigned char *const pModos, const int qtdBlocos, const unsigned char expoente, const unsigned char k, const struct contagemBits *const pc){
+void gravarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const unsigned char k, struct contagemBits *const pc, struct gravadorBits *const pg){
+    int i = calcularIndice(pa, nivel, lin, col);
+
+    if (nivel + 1 < QTD_NIVEIS){
+        gravarBit(pg, *(pd->pDivide[nivel] + i));
+        if (*(pd->pDivide[nivel] + i)){
+            for (int filho = 0; filho < 4; filho++){
+                gravarNo(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, k, pc, pg);
+            }
+            return;
+        }
+    }
+
+    const struct analiseRegiao *pr = pa->pAnalise[nivel] + i;
+    int modo = *(pd->pModo[nivel] + i);
+    int lado = calcularLado(nivel);
+    int base = nivelBase(pr, modo);
+
+    if (modo == MODO_UM_TOM){
+        gravarBit(pg, 0);
+    }
+    else if (nivel != NIVEL_QUATRO_TONS){
+        gravarBit(pg, 1);
+    }
+    else if (modo == MODO_DOIS_TONS){
+        gravarBits(pg, 2, 2);
+    }
+    else{
+        gravarBits(pg, 3, 2);
+    }
+
+    gravarRice(pg, zigueZague(base - pc->previsto), pc->parametroBase);
+    pc->previsto = base;
+
+    if (modo == MODO_DOIS_TONS){
+        gravarRice(pg, pr->doisTons.alto - pr->doisTons.baixo, pc->parametroIncremento);
+        for (int p = 0; p < lado * lado; p++){
+            gravarBit(pg, (pr->doisTons.mapa >> (lado * lado - 1 - p)) & 0x01);
+        }
+    }
+    else if (modo == MODO_QUATRO_TONS){
+        for (int t = 1; t < QTD_TONS_QUATRO; t++){
+            gravarRice(pg, pr->quatroTons.nivel[t] - pr->quatroTons.nivel[t - 1], pc->parametroIncremento);
+        }
+        for (int p = 0; p < PIXELS_QUATRO_TONS; p++){
+            gravarBits(pg, pr->quatroTons.rotulo[p], 2);
+        }
+    }
+}
+
+void gravarBitstream(const char *const nomeArquivo, const struct arvore *const pa, const struct decisao *const pd, const unsigned char expoente, const unsigned char k, struct contagemBits *const pc){
     struct gravadorBits g;
     abrirGravador(&g, nomeArquivo);
 
@@ -497,39 +714,25 @@ void gravarBitstream(const char *const nomeArquivo, const struct analiseBloco *c
     gravarBits(&g, pc->parametroBase, 8);
     gravarBits(&g, pc->parametroIncremento, 8);
 
-    int previsto = 1 << (k - 1);
-
-    for (int i = 0; i < qtdBlocos; i++){
-        const struct analiseBloco *pa = pAnalise + i;
-        int modo = *(pModos + i);
-        int base = nivelBase(pa, modo);
-
-        if (modo == MODO_UM_TOM){
-            gravarBit(&g, 0);
-        }
-        else if (modo == MODO_DOIS_TONS){
-            gravarBits(&g, 2, 2);
-        }
-        else{
-            gravarBits(&g, 3, 2);
-        }
-
-        gravarRice(&g, zigueZague(base - previsto), pc->parametroBase);
-        previsto = base;
-
-        if (modo == MODO_DOIS_TONS){
-            gravarRice(&g, pa->doisTons.a - pa->doisTons.b, pc->parametroIncremento);
-            gravarBits(&g, pa->doisTons.mapa, PIXELS_BLOCO);
-        }
-        else if (modo == MODO_QUATRO_TONS){
-            for (int t = 1; t < QTD_TONS_QUATRO; t++){
-                gravarRice(&g, pa->quatroTons.nivel[t] - pa->quatroTons.nivel[t - 1], pc->parametroIncremento);
-            }
-            for (int p = 0; p < PIXELS_BLOCO; p++){
-                gravarBits(&g, pa->quatroTons.rotulo[p], 2);
-            }
+    pc->previsto = 1 << (k - 1);
+    for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
+        for (int col = 0; col < pa->nosPorLado[0]; col++){
+            gravarNo(pa, pd, 0, lin, col, k, pc, &g);
         }
     }
 
     fecharGravador(&g);
+}
+
+void contarFolhas(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, int folhas[][QTD_MODOS]){
+    int i = calcularIndice(pa, nivel, lin, col);
+
+    if (nivel + 1 < QTD_NIVEIS && *(pd->pDivide[nivel] + i)){
+        for (int filho = 0; filho < 4; filho++){
+            contarFolhas(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, folhas);
+        }
+        return;
+    }
+
+    folhas[nivel][*(pd->pModo[nivel] + i)]++;
 }

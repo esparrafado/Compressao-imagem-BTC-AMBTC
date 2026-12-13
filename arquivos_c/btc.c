@@ -16,91 +16,103 @@
 #include <stdlib.h>
 #include "btc.h"
 
-void extrairBloco(struct pgm *const pimg, const int linBloco, const int colBloco, unsigned char *const bloco){
-    for (int l = 0; l < TAM_BLOCO; l++){
-        for (int c = 0; c < TAM_BLOCO; c++){
-            *(bloco + l * TAM_BLOCO + c) = *(pimg->pData + (linBloco * TAM_BLOCO + l) * pimg->c + colBloco * TAM_BLOCO + c);
+int calcularLado(const int nivel){
+    return LADO_MAIOR >> nivel;
+}
+
+void extrairRegiao(struct pgm *const pimg, const int lin, const int col, const int lado, unsigned char *const regiao){
+    for (int l = 0; l < lado; l++){
+        for (int c = 0; c < lado; c++){
+            *(regiao + l * lado + c) = *(pimg->pData + (lin + l) * pimg->c + col + c);
         }
     }
 }
 
-void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco, const unsigned char *const bloco){
-    for (int l = 0; l < TAM_BLOCO; l++){
-        for (int c = 0; c < TAM_BLOCO; c++){
-            *(pimg->pData + (linBloco * TAM_BLOCO + l) * pimg->c + colBloco * TAM_BLOCO + c) = *(bloco + l * TAM_BLOCO + c);
+void inserirRegiao(struct pgm *const pimg, const int lin, const int col, const int lado, const unsigned char *const regiao){
+    for (int l = 0; l < lado; l++){
+        for (int c = 0; c < lado; c++){
+            *(pimg->pData + (lin + l) * pimg->c + col + c) = *(regiao + l * lado + c);
         }
     }
 }
 
-void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k){
-    unsigned char ordenado[PIXELS_BLOCO];
-    int posicao[PIXELS_BLOCO];
-    int erroGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
-    unsigned char nivelGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
+unsigned char codificarUmTom(const unsigned char *const regiao, const int qtdPixels, const unsigned char k){
+    unsigned soma = 0;
+    for (int p = 0; p < qtdPixels; p++){
+        soma += *(regiao + p);
+    }
+    return quantizarMedia(soma, qtdPixels, k);
+}
 
-    ordenarBloco(bloco, ordenado, posicao);
-    calcularGrupos(ordenado, k, erroGrupo, nivelGrupo);
+void reconstruirUmTom(const unsigned char nivel, unsigned char *const regiao, const int qtdPixels, const unsigned char k){
+    unsigned char tom = reconstruirTom(nivel, k);
+    for (int p = 0; p < qtdPixels; p++){
+        *(regiao + p) = tom;
+    }
+}
+
+void codificarDoisTons(const unsigned char *const regiao, const int qtdPixels, const unsigned char k, struct regiaoDoisTons *const pd){
+    unsigned char ordenado[MAX_PIXELS];
+    int posicao[MAX_PIXELS];
+    int soma[MAX_PIXELS + 1];
+    int somaQuadrados[MAX_PIXELS + 1];
+
+    ordenarRegiao(regiao, qtdPixels, ordenado, posicao);
+    somarAcumulado(ordenado, qtdPixels, soma, somaQuadrados);
 
     int menorErro = -1;
     int corte = 1;
 
-    for (int c = 1; c < PIXELS_BLOCO; c++){
-        int erro = erroGrupo[0][c] + erroGrupo[c][PIXELS_BLOCO];
+    for (int c = 1; c < qtdPixels; c++){
+        unsigned char nivelBaixo, nivelAlto;
+        int erro = calcularErroGrupo(soma, somaQuadrados, 0, c, k, &nivelBaixo) + calcularErroGrupo(soma, somaQuadrados, c, qtdPixels, k, &nivelAlto);
         if (menorErro < 0 || erro < menorErro){
             menorErro = erro;
             corte = c;
+            pd->baixo = nivelBaixo;
+            pd->alto = nivelAlto;
         }
     }
 
-    pb->b = nivelGrupo[0][corte];
-    pb->a = nivelGrupo[corte][PIXELS_BLOCO];
-    pb->mapa = 0;
-
-    for (int r = corte; r < PIXELS_BLOCO; r++){
-        pb->mapa = pb->mapa | (0x01 << (PIXELS_BLOCO - 1 - posicao[r]));
+    pd->mapa = 0;
+    for (int r = corte; r < qtdPixels; r++){
+        pd->mapa = pd->mapa | (1ULL << (qtdPixels - 1 - posicao[r]));
     }
 }
 
-void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k){
-    unsigned char tomAlto = reconstruirTom(pb->a, k);
-    unsigned char tomBaixo = reconstruirTom(pb->b, k);
+void reconstruirDoisTons(const struct regiaoDoisTons *const pd, unsigned char *const regiao, const int qtdPixels, const unsigned char k){
+    unsigned char tomAlto = reconstruirTom(pd->alto, k);
+    unsigned char tomBaixo = reconstruirTom(pd->baixo, k);
 
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        *(bloco + p) = ((pb->mapa >> (PIXELS_BLOCO - 1 - p)) & 0x01) ? tomAlto : tomBaixo;
+    for (int p = 0; p < qtdPixels; p++){
+        *(regiao + p) = ((pd->mapa >> (qtdPixels - 1 - p)) & 0x01) ? tomAlto : tomBaixo;
     }
 }
 
-unsigned char codificarBlocoUmTom(const unsigned char *const bloco, const unsigned char k){
-    unsigned soma = 0;
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        soma += *(bloco + p);
+void codificarQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k){
+    unsigned char ordenado[PIXELS_QUATRO_TONS];
+    int posicao[PIXELS_QUATRO_TONS];
+    int soma[PIXELS_QUATRO_TONS + 1];
+    int somaQuadrados[PIXELS_QUATRO_TONS + 1];
+    int erroGrupo[PIXELS_QUATRO_TONS + 1][PIXELS_QUATRO_TONS + 1];
+    unsigned char nivelGrupo[PIXELS_QUATRO_TONS + 1][PIXELS_QUATRO_TONS + 1];
+
+    ordenarRegiao(bloco, PIXELS_QUATRO_TONS, ordenado, posicao);
+    somarAcumulado(ordenado, PIXELS_QUATRO_TONS, soma, somaQuadrados);
+
+    for (int inicio = 0; inicio < PIXELS_QUATRO_TONS; inicio++){
+        for (int fim = inicio + 1; fim <= PIXELS_QUATRO_TONS; fim++){
+            erroGrupo[inicio][fim] = calcularErroGrupo(soma, somaQuadrados, inicio, fim, k, &nivelGrupo[inicio][fim]);
+        }
     }
-    return quantizarMedia(soma, PIXELS_BLOCO, k);
-}
-
-void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco, const unsigned char k){
-    unsigned char tom = reconstruirTom(nivel, k);
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        *(bloco + p) = tom;
-    }
-}
-
-void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k){
-    unsigned char ordenado[PIXELS_BLOCO];
-    int posicao[PIXELS_BLOCO];
-    int erroGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
-    unsigned char nivelGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
-
-    ordenarBloco(bloco, ordenado, posicao);
-    calcularGrupos(ordenado, k, erroGrupo, nivelGrupo);
 
     int menorErro = -1;
     int corte1 = 1, corte2 = 2, corte3 = 3;
 
-    for (int c1 = 1; c1 < PIXELS_BLOCO - 2; c1++){
-        for (int c2 = c1 + 1; c2 < PIXELS_BLOCO - 1; c2++){
-            for (int c3 = c2 + 1; c3 < PIXELS_BLOCO; c3++){
-                int erro = erroGrupo[0][c1] + erroGrupo[c1][c2] + erroGrupo[c2][c3] + erroGrupo[c3][PIXELS_BLOCO];
+    for (int c1 = 1; c1 < PIXELS_QUATRO_TONS - 2; c1++){
+        for (int c2 = c1 + 1; c2 < PIXELS_QUATRO_TONS - 1; c2++){
+            for (int c3 = c2 + 1; c3 < PIXELS_QUATRO_TONS; c3++){
+                int erro = erroGrupo[0][c1] + erroGrupo[c1][c2] + erroGrupo[c2][c3] + erroGrupo[c3][PIXELS_QUATRO_TONS];
                 if (menorErro < 0 || erro < menorErro){
                     menorErro = erro;
                     corte1 = c1;
@@ -114,30 +126,30 @@ void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuat
     pq->nivel[0] = nivelGrupo[0][corte1];
     pq->nivel[1] = nivelGrupo[corte1][corte2];
     pq->nivel[2] = nivelGrupo[corte2][corte3];
-    pq->nivel[3] = nivelGrupo[corte3][PIXELS_BLOCO];
+    pq->nivel[3] = nivelGrupo[corte3][PIXELS_QUATRO_TONS];
 
-    for (int r = 0; r < PIXELS_BLOCO; r++){
+    for (int r = 0; r < PIXELS_QUATRO_TONS; r++){
         pq->rotulo[posicao[r]] = (r >= corte1) + (r >= corte2) + (r >= corte3);
     }
 }
 
-void reconstruirBlocoQuatroTons(const struct blocoQuatroTons *const pq, unsigned char *const bloco, const unsigned char k){
+void reconstruirQuatroTons(const struct blocoQuatroTons *const pq, unsigned char *const bloco, const unsigned char k){
     unsigned char tom[QTD_TONS_QUATRO];
     for (int t = 0; t < QTD_TONS_QUATRO; t++){
         tom[t] = reconstruirTom(pq->nivel[t], k);
     }
-    for (int p = 0; p < PIXELS_BLOCO; p++){
+    for (int p = 0; p < PIXELS_QUATRO_TONS; p++){
         *(bloco + p) = tom[pq->rotulo[p]];
     }
 }
 
-void ordenarBloco(const unsigned char *const bloco, unsigned char *const ordenado, int *const posicao){
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        *(ordenado + p) = *(bloco + p);
+void ordenarRegiao(const unsigned char *const regiao, const int qtdPixels, unsigned char *const ordenado, int *const posicao){
+    for (int p = 0; p < qtdPixels; p++){
+        *(ordenado + p) = *(regiao + p);
         *(posicao + p) = p;
     }
 
-    for (int i = 1; i < PIXELS_BLOCO; i++){
+    for (int i = 1; i < qtdPixels; i++){
         unsigned char valor = *(ordenado + i);
         int pos = *(posicao + i);
         int j = i - 1;
@@ -151,31 +163,26 @@ void ordenarBloco(const unsigned char *const bloco, unsigned char *const ordenad
     }
 }
 
-void calcularGrupos(const unsigned char *const ordenado, const unsigned char k, int erroGrupo[][PIXELS_BLOCO + 1], unsigned char nivelGrupo[][PIXELS_BLOCO + 1]){
-    int soma[PIXELS_BLOCO + 1];
-    int somaQuadrados[PIXELS_BLOCO + 1];
-    soma[0] = somaQuadrados[0] = 0;
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        soma[p + 1] = soma[p] + *(ordenado + p);
-        somaQuadrados[p + 1] = somaQuadrados[p] + *(ordenado + p) * *(ordenado + p);
-    }
-
-    for (int inicio = 0; inicio < PIXELS_BLOCO; inicio++){
-        for (int fim = inicio + 1; fim <= PIXELS_BLOCO; fim++){
-            int qtd = fim - inicio;
-            int s = soma[fim] - soma[inicio];
-            int q = somaQuadrados[fim] - somaQuadrados[inicio];
-            unsigned char nivel = quantizarMedia(s, qtd, k);
-            int tom = reconstruirTom(nivel, k);
-            nivelGrupo[inicio][fim] = nivel;
-            erroGrupo[inicio][fim] = q - 2 * tom * s + qtd * tom * tom;
-        }
+void somarAcumulado(const unsigned char *const ordenado, const int qtdPixels, int *const soma, int *const somaQuadrados){
+    *soma = *somaQuadrados = 0;
+    for (int p = 0; p < qtdPixels; p++){
+        *(soma + p + 1) = *(soma + p) + *(ordenado + p);
+        *(somaQuadrados + p + 1) = *(somaQuadrados + p) + *(ordenado + p) * *(ordenado + p);
     }
 }
 
-int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido){
+int calcularErroGrupo(const int *const soma, const int *const somaQuadrados, const int inicio, const int fim, const unsigned char k, unsigned char *const pNivel){
+    int qtd = fim - inicio;
+    int s = *(soma + fim) - *(soma + inicio);
+    int q = *(somaQuadrados + fim) - *(somaQuadrados + inicio);
+    *pNivel = quantizarMedia(s, qtd, k);
+    int tom = reconstruirTom(*pNivel, k);
+    return q - 2 * tom * s + qtd * tom * tom;
+}
+
+int calcularErro(const unsigned char *const original, const unsigned char *const reconstruido, const int qtdPixels){
     int erro = 0;
-    for (int p = 0; p < PIXELS_BLOCO; p++){
+    for (int p = 0; p < qtdPixels; p++){
         int diferenca = *(original + p) - *(reconstruido + p);
         erro += diferenca * diferenca;
     }
