@@ -21,6 +21,18 @@
 #define MENOR_EXPOENTE 7
 #define MAIOR_EXPOENTE 10
 
+struct leitura{
+    struct leitorBits *pl;
+    struct pgm *pimg;
+    unsigned char k;
+    unsigned char parametroBase;
+    unsigned char parametroIncremento;
+    int previsto;
+    int maiorNivel;
+};
+
+void lerNo(struct leitura *const pr, const int nivel, const int lin, const int col);
+int lerModo(struct leitorBits *const pl, const int nivel);
 int desfazerZigueZague(const unsigned valor);
 void validarNivel(const int nivel, const int maiorNivel);
 
@@ -45,15 +57,17 @@ int main(int argc, char *argv[]){
         exit(2);
     }
 
-    unsigned char k = lerBits(&l, 8);
-    if (k < MENOR_K || k > MAIOR_K){
+    struct leitura r;
+    r.pl = &l;
+    r.k = lerBits(&l, 8);
+    if (r.k < MENOR_K || r.k > MAIOR_K){
         puts("Cabeçalho do bitstream inválido");
         exit(2);
     }
 
-    unsigned char parametroBase = lerBits(&l, 8);
-    unsigned char parametroIncremento = lerBits(&l, 8);
-    if (parametroBase > MAIOR_PARAMETRO_RICE || parametroIncremento > MAIOR_PARAMETRO_RICE){
+    r.parametroBase = lerBits(&l, 8);
+    r.parametroIncremento = lerBits(&l, 8);
+    if (r.parametroBase > MAIOR_PARAMETRO_RICE || r.parametroIncremento > MAIOR_PARAMETRO_RICE){
         puts("Cabeçalho do bitstream inválido");
         exit(2);
     }
@@ -68,49 +82,14 @@ int main(int argc, char *argv[]){
         exit(1);
     }
 
-    int blocosPorLado = img.c / TAM_BLOCO;
-    int maiorNivel = (1 << k) - 1;
-    int previsto = 1 << (k - 1);
-    unsigned char bloco[PIXELS_BLOCO];
-    struct blocoAMBTC b;
-    struct blocoQuatroTons q;
+    r.pimg = &img;
+    r.previsto = 1 << (r.k - 1);
+    r.maiorNivel = (1 << r.k) - 1;
 
-    for (int lb = 0; lb < blocosPorLado; lb++){
-        for (int cb = 0; cb < blocosPorLado; cb++){
-            int modo = MODO_UM_TOM;
-            if (lerBit(&l) == 1){
-                modo = (lerBit(&l) == 0) ? MODO_DOIS_TONS : MODO_QUATRO_TONS;
-            }
-
-            int base = previsto + desfazerZigueZague(lerRice(&l, parametroBase));
-            validarNivel(base, maiorNivel);
-            previsto = base;
-
-            if (modo == MODO_UM_TOM){
-                reconstruirBlocoUmTom(base, bloco, k);
-            }
-            else if (modo == MODO_DOIS_TONS){
-                int alto = base + lerRice(&l, parametroIncremento);
-                validarNivel(alto, maiorNivel);
-                b.b = base;
-                b.a = alto;
-                b.mapa = lerBits(&l, PIXELS_BLOCO);
-                reconstruirBloco(&b, bloco, k);
-            }
-            else{
-                int nivel = base;
-                q.nivel[0] = base;
-                for (int t = 1; t < QTD_TONS_QUATRO; t++){
-                    nivel += lerRice(&l, parametroIncremento);
-                    validarNivel(nivel, maiorNivel);
-                    q.nivel[t] = nivel;
-                }
-                for (int p = 0; p < PIXELS_BLOCO; p++){
-                    q.rotulo[p] = lerBits(&l, 2);
-                }
-                reconstruirBlocoQuatroTons(&q, bloco, k);
-            }
-            inserirBloco(&img, lb, cb, bloco);
+    int regioesPorLado = img.c / LADO_MAIOR;
+    for (int lin = 0; lin < regioesPorLado; lin++){
+        for (int col = 0; col < regioesPorLado; col++){
+            lerNo(&r, 0, lin, col);
         }
     }
 
@@ -119,6 +98,66 @@ int main(int argc, char *argv[]){
     free(img.pData);
 
     return 0;
+}
+
+void lerNo(struct leitura *const pr, const int nivel, const int lin, const int col){
+    if (nivel + 1 < QTD_NIVEIS && lerBit(pr->pl) == 1){
+        for (int filho = 0; filho < 4; filho++){
+            lerNo(pr, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2);
+        }
+        return;
+    }
+
+    int lado = calcularLado(nivel);
+    int qtdPixels = lado * lado;
+    unsigned char regiao[MAX_PIXELS];
+
+    int modo = lerModo(pr->pl, nivel);
+    int base = pr->previsto + desfazerZigueZague(lerRice(pr->pl, pr->parametroBase));
+    validarNivel(base, pr->maiorNivel);
+    pr->previsto = base;
+
+    if (modo == MODO_UM_TOM){
+        reconstruirUmTom(base, regiao, qtdPixels, pr->k);
+    }
+    else if (modo == MODO_DOIS_TONS){
+        struct regiaoDoisTons d;
+        int alto = base + lerRice(pr->pl, pr->parametroIncremento);
+        validarNivel(alto, pr->maiorNivel);
+        d.baixo = base;
+        d.alto = alto;
+        d.mapa = 0;
+        for (int p = 0; p < qtdPixels; p++){
+            d.mapa = (d.mapa << 1) | lerBit(pr->pl);
+        }
+        reconstruirDoisTons(&d, regiao, qtdPixels, pr->k);
+    }
+    else{
+        struct blocoQuatroTons q;
+        int nivelTom = base;
+        q.nivel[0] = base;
+        for (int t = 1; t < QTD_TONS_QUATRO; t++){
+            nivelTom += lerRice(pr->pl, pr->parametroIncremento);
+            validarNivel(nivelTom, pr->maiorNivel);
+            q.nivel[t] = nivelTom;
+        }
+        for (int p = 0; p < PIXELS_QUATRO_TONS; p++){
+            q.rotulo[p] = lerBits(pr->pl, 2);
+        }
+        reconstruirQuatroTons(&q, regiao, pr->k);
+    }
+
+    inserirRegiao(pr->pimg, lin * lado, col * lado, lado, regiao);
+}
+
+int lerModo(struct leitorBits *const pl, const int nivel){
+    if (lerBit(pl) == 0){
+        return MODO_UM_TOM;
+    }
+    if (nivel != NIVEL_QUATRO_TONS){
+        return MODO_DOIS_TONS;
+    }
+    return (lerBit(pl) == 0) ? MODO_DOIS_TONS : MODO_QUATRO_TONS;
 }
 
 int desfazerZigueZague(const unsigned valor){

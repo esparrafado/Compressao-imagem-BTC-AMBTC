@@ -9,7 +9,7 @@ else
     echo "Uso: $0 [A ou B]"
     exit 1
 fi
-PARAMETROS="btc;bloco=4;modos=1-2-4-tons;limiar-otimo;lambda;k-por-imagem;rice;categoria=$CATEGORIA"
+PARAMETROS="btc;quadtree=8-4-2;modos=1-2-4-tons;limiar-otimo;lambda;k-por-imagem;rice;categoria=$CATEGORIA"
 
 make || exit 1
 
