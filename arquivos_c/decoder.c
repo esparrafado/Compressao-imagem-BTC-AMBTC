@@ -61,17 +61,27 @@ int main(int argc, char *argv[]){
     int blocosPorLado = img.c / TAM_BLOCO;
     unsigned char bloco[PIXELS_BLOCO];
     struct blocoAMBTC b;
+    struct blocoQuatroTons q;
 
     for (int lb = 0; lb < blocosPorLado; lb++){
         for (int cb = 0; cb < blocosPorLado; cb++){
-            if (lerBit(&l) == MARCA_DOIS_TONS){
+            if (lerBit(&l) == 0){
+                reconstruirBlocoUmTom(lerBits(&l, k), bloco, k);
+            }
+            else if (lerBit(&l) == 0){
                 b.a = lerBits(&l, k);
                 b.b = lerBits(&l, k);
                 b.mapa = lerBits(&l, PIXELS_BLOCO);
                 reconstruirBloco(&b, bloco, k);
             }
             else{
-                reconstruirBlocoUmTom(lerBits(&l, k), bloco, k);
+                for (int t = 0; t < QTD_TONS_QUATRO; t++){
+                    q.nivel[t] = lerBits(&l, k);
+                }
+                for (int p = 0; p < PIXELS_BLOCO; p++){
+                    q.rotulo[p] = lerBits(&l, 2);
+                }
+                reconstruirBlocoQuatroTons(&q, bloco, k);
             }
             inserirBloco(&img, lb, cb, bloco);
         }

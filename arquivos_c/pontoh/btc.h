@@ -23,13 +23,21 @@
 #define MENOR_K 1
 #define MAIOR_K 8
 #define BITS_CABECALHO 24
-#define MARCA_UM_TOM 0
-#define MARCA_DOIS_TONS 1
+#define QTD_TONS_QUATRO 4
+#define MODO_UM_TOM 0
+#define MODO_DOIS_TONS 1
+#define MODO_QUATRO_TONS 2
+#define QTD_MODOS 3
 
 struct blocoAMBTC{
     unsigned char a;
     unsigned char b;
     unsigned short mapa;
+};
+
+struct blocoQuatroTons{
+    unsigned char nivel[QTD_TONS_QUATRO];
+    unsigned char rotulo[PIXELS_BLOCO];
 };
 
 void extrairBloco(struct pgm *const pimg, const int linBloco, const int colBloco, unsigned char *const bloco);
@@ -38,6 +46,8 @@ void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const p
 void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k);
 unsigned char codificarBlocoUmTom(const unsigned char *const bloco, const unsigned char k);
 void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco, const unsigned char k);
+void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k);
+void reconstruirBlocoQuatroTons(const struct blocoQuatroTons *const pq, unsigned char *const bloco, const unsigned char k);
 int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido);
 unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k);
 unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k);

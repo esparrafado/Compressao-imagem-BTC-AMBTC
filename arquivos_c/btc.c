@@ -82,6 +82,88 @@ void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco
     }
 }
 
+void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k){
+    unsigned char ordenado[PIXELS_BLOCO];
+    int posicao[PIXELS_BLOCO];
+
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        ordenado[p] = *(bloco + p);
+        posicao[p] = p;
+    }
+
+    for (int i = 1; i < PIXELS_BLOCO; i++){
+        unsigned char valor = ordenado[i];
+        int pos = posicao[i];
+        int j = i - 1;
+        while (j >= 0 && ordenado[j] > valor){
+            ordenado[j + 1] = ordenado[j];
+            posicao[j + 1] = posicao[j];
+            j--;
+        }
+        ordenado[j + 1] = valor;
+        posicao[j + 1] = pos;
+    }
+
+    int soma[PIXELS_BLOCO + 1];
+    int somaQuadrados[PIXELS_BLOCO + 1];
+    soma[0] = somaQuadrados[0] = 0;
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        soma[p + 1] = soma[p] + ordenado[p];
+        somaQuadrados[p + 1] = somaQuadrados[p] + ordenado[p] * ordenado[p];
+    }
+
+    int erroGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
+    unsigned char nivelGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
+
+    for (int inicio = 0; inicio < PIXELS_BLOCO; inicio++){
+        for (int fim = inicio + 1; fim <= PIXELS_BLOCO; fim++){
+            int qtd = fim - inicio;
+            int s = soma[fim] - soma[inicio];
+            int q = somaQuadrados[fim] - somaQuadrados[inicio];
+            unsigned char nivel = quantizarMedia(s, qtd, k);
+            int tom = reconstruirTom(nivel, k);
+            nivelGrupo[inicio][fim] = nivel;
+            erroGrupo[inicio][fim] = q - 2 * tom * s + qtd * tom * tom;
+        }
+    }
+
+    int menorErro = -1;
+    int corte1 = 1, corte2 = 2, corte3 = 3;
+
+    for (int c1 = 1; c1 < PIXELS_BLOCO - 2; c1++){
+        for (int c2 = c1 + 1; c2 < PIXELS_BLOCO - 1; c2++){
+            for (int c3 = c2 + 1; c3 < PIXELS_BLOCO; c3++){
+                int erro = erroGrupo[0][c1] + erroGrupo[c1][c2] + erroGrupo[c2][c3] + erroGrupo[c3][PIXELS_BLOCO];
+                if (menorErro < 0 || erro < menorErro){
+                    menorErro = erro;
+                    corte1 = c1;
+                    corte2 = c2;
+                    corte3 = c3;
+                }
+            }
+        }
+    }
+
+    pq->nivel[0] = nivelGrupo[0][corte1];
+    pq->nivel[1] = nivelGrupo[corte1][corte2];
+    pq->nivel[2] = nivelGrupo[corte2][corte3];
+    pq->nivel[3] = nivelGrupo[corte3][PIXELS_BLOCO];
+
+    for (int r = 0; r < PIXELS_BLOCO; r++){
+        pq->rotulo[posicao[r]] = (r >= corte1) + (r >= corte2) + (r >= corte3);
+    }
+}
+
+void reconstruirBlocoQuatroTons(const struct blocoQuatroTons *const pq, unsigned char *const bloco, const unsigned char k){
+    unsigned char tom[QTD_TONS_QUATRO];
+    for (int t = 0; t < QTD_TONS_QUATRO; t++){
+        tom[t] = reconstruirTom(pq->nivel[t], k);
+    }
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        *(bloco + p) = tom[pq->rotulo[p]];
+    }
+}
+
 int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido){
     int erro = 0;
     for (int p = 0; p < PIXELS_BLOCO; p++){
