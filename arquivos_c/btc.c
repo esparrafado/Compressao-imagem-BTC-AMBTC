@@ -33,29 +33,32 @@ void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco
 }
 
 void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb, const unsigned char k){
-    unsigned soma = 0;
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        soma += *(bloco + p);
-    }
+    unsigned char ordenado[PIXELS_BLOCO];
+    int posicao[PIXELS_BLOCO];
+    int erroGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
+    unsigned char nivelGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
 
-    unsigned somaAlto = 0;
-    unsigned qtdAlto = 0;
-    pb->mapa = 0;
+    ordenarBloco(bloco, ordenado, posicao);
+    calcularGrupos(ordenado, k, erroGrupo, nivelGrupo);
 
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        pb->mapa = pb->mapa << 1;
-        if (PIXELS_BLOCO * *(bloco + p) >= soma){
-            pb->mapa = pb->mapa | 0x01;
-            somaAlto += *(bloco + p);
-            qtdAlto++;
+    int menorErro = -1;
+    int corte = 1;
+
+    for (int c = 1; c < PIXELS_BLOCO; c++){
+        int erro = erroGrupo[0][c] + erroGrupo[c][PIXELS_BLOCO];
+        if (menorErro < 0 || erro < menorErro){
+            menorErro = erro;
+            corte = c;
         }
     }
 
-    unsigned somaBaixo = soma - somaAlto;
-    unsigned qtdBaixo = PIXELS_BLOCO - qtdAlto;
+    pb->b = nivelGrupo[0][corte];
+    pb->a = nivelGrupo[corte][PIXELS_BLOCO];
+    pb->mapa = 0;
 
-    pb->a = quantizarMedia(somaAlto, qtdAlto, k);
-    pb->b = (qtdBaixo) ? quantizarMedia(somaBaixo, qtdBaixo, k) : pb->a;
+    for (int r = corte; r < PIXELS_BLOCO; r++){
+        pb->mapa = pb->mapa | (0x01 << (PIXELS_BLOCO - 1 - posicao[r]));
+    }
 }
 
 void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco, const unsigned char k){
@@ -85,47 +88,11 @@ void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco
 void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k){
     unsigned char ordenado[PIXELS_BLOCO];
     int posicao[PIXELS_BLOCO];
-
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        ordenado[p] = *(bloco + p);
-        posicao[p] = p;
-    }
-
-    for (int i = 1; i < PIXELS_BLOCO; i++){
-        unsigned char valor = ordenado[i];
-        int pos = posicao[i];
-        int j = i - 1;
-        while (j >= 0 && ordenado[j] > valor){
-            ordenado[j + 1] = ordenado[j];
-            posicao[j + 1] = posicao[j];
-            j--;
-        }
-        ordenado[j + 1] = valor;
-        posicao[j + 1] = pos;
-    }
-
-    int soma[PIXELS_BLOCO + 1];
-    int somaQuadrados[PIXELS_BLOCO + 1];
-    soma[0] = somaQuadrados[0] = 0;
-    for (int p = 0; p < PIXELS_BLOCO; p++){
-        soma[p + 1] = soma[p] + ordenado[p];
-        somaQuadrados[p + 1] = somaQuadrados[p] + ordenado[p] * ordenado[p];
-    }
-
     int erroGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
     unsigned char nivelGrupo[PIXELS_BLOCO + 1][PIXELS_BLOCO + 1];
 
-    for (int inicio = 0; inicio < PIXELS_BLOCO; inicio++){
-        for (int fim = inicio + 1; fim <= PIXELS_BLOCO; fim++){
-            int qtd = fim - inicio;
-            int s = soma[fim] - soma[inicio];
-            int q = somaQuadrados[fim] - somaQuadrados[inicio];
-            unsigned char nivel = quantizarMedia(s, qtd, k);
-            int tom = reconstruirTom(nivel, k);
-            nivelGrupo[inicio][fim] = nivel;
-            erroGrupo[inicio][fim] = q - 2 * tom * s + qtd * tom * tom;
-        }
-    }
+    ordenarBloco(bloco, ordenado, posicao);
+    calcularGrupos(ordenado, k, erroGrupo, nivelGrupo);
 
     int menorErro = -1;
     int corte1 = 1, corte2 = 2, corte3 = 3;
@@ -161,6 +128,48 @@ void reconstruirBlocoQuatroTons(const struct blocoQuatroTons *const pq, unsigned
     }
     for (int p = 0; p < PIXELS_BLOCO; p++){
         *(bloco + p) = tom[pq->rotulo[p]];
+    }
+}
+
+void ordenarBloco(const unsigned char *const bloco, unsigned char *const ordenado, int *const posicao){
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        *(ordenado + p) = *(bloco + p);
+        *(posicao + p) = p;
+    }
+
+    for (int i = 1; i < PIXELS_BLOCO; i++){
+        unsigned char valor = *(ordenado + i);
+        int pos = *(posicao + i);
+        int j = i - 1;
+        while (j >= 0 && *(ordenado + j) > valor){
+            *(ordenado + j + 1) = *(ordenado + j);
+            *(posicao + j + 1) = *(posicao + j);
+            j--;
+        }
+        *(ordenado + j + 1) = valor;
+        *(posicao + j + 1) = pos;
+    }
+}
+
+void calcularGrupos(const unsigned char *const ordenado, const unsigned char k, int erroGrupo[][PIXELS_BLOCO + 1], unsigned char nivelGrupo[][PIXELS_BLOCO + 1]){
+    int soma[PIXELS_BLOCO + 1];
+    int somaQuadrados[PIXELS_BLOCO + 1];
+    soma[0] = somaQuadrados[0] = 0;
+    for (int p = 0; p < PIXELS_BLOCO; p++){
+        soma[p + 1] = soma[p] + *(ordenado + p);
+        somaQuadrados[p + 1] = somaQuadrados[p] + *(ordenado + p) * *(ordenado + p);
+    }
+
+    for (int inicio = 0; inicio < PIXELS_BLOCO; inicio++){
+        for (int fim = inicio + 1; fim <= PIXELS_BLOCO; fim++){
+            int qtd = fim - inicio;
+            int s = soma[fim] - soma[inicio];
+            int q = somaQuadrados[fim] - somaQuadrados[inicio];
+            unsigned char nivel = quantizarMedia(s, qtd, k);
+            int tom = reconstruirTom(nivel, k);
+            nivelGrupo[inicio][fim] = nivel;
+            erroGrupo[inicio][fim] = q - 2 * tom * s + qtd * tom * tom;
+        }
     }
 }
 

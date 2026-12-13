@@ -14,7 +14,7 @@ Prof. Daniel Ferreira
 
 ## Situação
 
-Em construção. Versão atual válida nas duas categorias (A e B).
+Em construção. A equipe participa da competição na **Categoria A** (no máximo 2,0 bpp). O codificador também aceita a Categoria B, mas ela não está inscrita.
 
 ## Estrutura do repositório
 
@@ -57,7 +57,7 @@ O `make clean` apaga os objetos e os executáveis.
 
 Uma imagem:
 
-    ./encoder imagens/boat.512.pgm boat.bin B
+    ./encoder imagens/boat.512.pgm boat.bin A
     ./decoder boat.bin boat_reconstruida.pgm
     ./avaliador imagens/boat.512.pgm boat_reconstruida.pgm boat.bin
 
@@ -67,12 +67,11 @@ O avaliador mostra bytes, bpp, MSE e PSNR na tela e acrescenta uma linha ao `res
 
 As 39 imagens oficiais, do zero:
 
-    ./rodar_tudo.sh A
-    ./rodar_tudo.sh B
+    ./rodar_tudo.sh
 
-O script compila, apaga o `resultados.csv` e a pasta `resultados/` antigos, processa todas as imagens de `imagens/` na categoria pedida (bitstreams e reconstruções em `resultados/`) e mostra o bpp máximo, o PSNR médio e se o resultado é válido na categoria.
+O script compila, apaga o `resultados.csv` e a pasta `resultados/` antigos, processa todas as imagens de `imagens/` na Categoria A (bitstreams e reconstruções em `resultados/`) e mostra o bpp máximo, o PSNR médio e se o resultado é válido na categoria. O `resultados.csv` de cada commit registrado na planilha é o que esse comando gera. Para rodar na Categoria B: `./rodar_tudo.sh B`.
 
-O `resultados.csv` de cada commit é o da categoria indicada na mensagem do commit. Para conferir um commit registrado na planilha, rode `./rodar_tudo.sh` com essa categoria e compare com o `resultados.csv` do commit.
+O PSNR médio do script é a média das imagens com PSNR finito. Desde a Melhoria 4, `ruler.512` e `gray21.512` são reconstruídas sem perdas (PSNR infinito) e ficam fora da média, que passa a ser de 37 imagens.
 
 ## Formato do bitstream
 
@@ -92,14 +91,19 @@ No fim, o último byte é completado com zeros.
 
 ## Tabela de evolução
 
-| # | Versão / melhoria | Commit | Cat. | bpp máximo | PSNR médio (dB) |
-|---|---|---|---|---|---|
-| 0 | AMBTC básico: blocos 4×4, tons de 8 bits, limiar na média | `73fd1b4` | — (inválido na A: passa de 2,0) | 2,0002 | 33,28 (38 imagens; `ruler.512` tem PSNR infinito) |
-| 1 | Melhoria 1: tons com 7 bits (quantização dos tons); 30 bits por bloco | (hash da linha 1) | A | 1,8754 | 32,86 (38 imagens; `ruler.512` tem PSNR infinito) |
-| 2 | Melhoria 2: blocos de um tom escolhidos por ordenação do ganho, k = 6 | (hash da linha 2) | B | 1,0000 | 31,67 (38 imagens; `ruler.512` tem PSNR infinito) |
-| 3 | Melhoria 2 na Categoria A, k = 8 (mesmo código da linha 2) | (hash da linha 3) | A | 2,0000 | 33,27 (38 imagens; `ruler.512` tem PSNR infinito) |
-| 4 | Melhorias 3 e 4: blocos de quatro tons, escolha do modo pelo preço do bit (λ) e k por imagem | (preencher) | B | 1,0000 | 33,40 (37 imagens; `ruler.512` e `gray21.512` têm PSNR infinito) |
-| 5 | Melhorias 3 e 4 na Categoria A (mesmo código da linha 4) | (preencher) | A | 2,0000 | 37,60 (37 imagens; `ruler.512` e `gray21.512` têm PSNR infinito) |
+Versões registradas na planilha (Categoria A):
+
+| # | Versão / melhoria | Commit | bpp máximo | PSNR médio (dB) |
+|---|---|---|---|---|
+| 0 | AMBTC básico: blocos 4×4, tons de 8 bits, limiar na média | `73fd1b4` | 2,0002 (inválido: passa de 2,0) | 33,28 (38 imagens) |
+| 1 | Melhoria 1: tons com 7 bits (30 bits por bloco) | `4c1866e` | 1,8754 | 32,86 (38 imagens) |
+| 2 | Melhoria 2: blocos de um tom escolhidos por ordenação do ganho, k = 8 | `1c0bada` | 2,0000 | 33,27 (38 imagens) |
+| 3 | Melhorias 3 e 4: blocos de quatro tons, preço do bit (λ) e k por imagem | `e6b4fd0` | 2,0000 | 37,60 (37 imagens) |
+| 4 | Melhoria 5: limiar ótimo nos blocos de dois tons | (preencher) | 2,0000 | 37,74 (37 imagens) |
+
+Até a linha 2, só `ruler.512` tem PSNR infinito e a média é de 38 imagens; a partir da linha 3, `gray21.512` também fica sem perdas e a média é de 37. Para comparar todas as versões pela mesma régua, o PSNR médio das 37 imagens sem `ruler.512` e `gray21.512` é: 32,43 (linha 0), 32,38 (1), 32,42 (2), 37,60 (3) e 37,74 (4).
+
+Medições na Categoria B (não inscrita, mesmo código): Melhoria 2 com k = 6, 31,30 dB; Melhorias 3 e 4, 33,40 dB; Melhoria 5, 33,56 dB (médias de 37 imagens, bpp máximo sempre 1,0000).
 
 **Melhoria 1 — tons com k bits.** Com 8 bits por tom, os blocos sozinhos já custam exatamente 2,0 bpp, e qualquer byte de cabeçalho estoura o limite da Categoria A. Guardando cada tom com 7 bits, o bloco cai de 32 para 30 bits (1,875 bpp). Custo na qualidade: o PSNR médio das 37 imagens sem as duas especiais cai só de 32,43 para 32,38 dB; a maior perda é em `gray21.512` (64,53 → 50,76 dB), cujas faixas lisas dependem da precisão do tom.
 
@@ -110,6 +114,8 @@ No fim, o último byte é completado com zeros.
 **Melhoria 4 — k por imagem.** O codificador repete tudo para k = 5, 6, 7 e 8 e grava a versão de menor erro total; o k vai no cabeçalho. As escolhas nas 39 imagens: na A, k = 5 (8 imagens), 6 (16), 7 (7) e 8 (8); na B, k = 5 (19), 6 (16), 7 (3) e 8 (1). Com k = 8, `gray21.512` passa a ser reconstruída sem perdas nas duas categorias.
 
 Resultado das Melhorias 3 e 4 juntas, nas 37 imagens sem `ruler.512` e `gray21.512`: Categoria A, 32,42 → 37,60 dB; Categoria B, 31,30 → 33,40 dB. O codificador leva menos de 1 segundo por imagem, mesmo em 1024×1024.
+
+**Melhoria 5 — limiar ótimo nos blocos de dois tons.** Separar os pixels pela média do bloco nem sempre dá o menor erro. O codificador agora ordena os 16 pixels e testa os 15 cortes possíveis (os t mais escuros no grupo baixo, os demais no alto); cada grupo recebe a própria média quantizada em k bits, e fica o corte de menor erro. É o mesmo cálculo dos quatro tons, com um corte só, e as duas buscas usam as mesmas funções (`ordenarBloco` e `calcularGrupos`). Muda só o codificador; o formato do arquivo e o decodificador são os mesmos. Como a separação pela média é um desses 15 cortes, o erro de um bloco de dois tons nunca aumenta. Categoria A: 37,60 → 37,74 dB; em `boat.512` ficam 5219 blocos de um tom, 5709 de dois e 5456 de quatro.
 
 ## Declaração de uso de IA
 
@@ -131,6 +137,7 @@ Resultado das Melhorias 3 e 4 juntas, nas 37 imagens sem `ruler.512` e `gray21.5
 - Melhoria 1: com k = 8 as reconstruções são idênticas às do baseline; com k = 5, 7 e 8 elas coincidem com a implementação independente.
 - Melhoria 2: nas 39 imagens da Categoria B, e em várias imagens nas duas categorias com k = 5, 6 e 8, o bitstream e a reconstrução são idênticos, byte a byte, aos de uma implementação independente do mesmo método. Em imagens extremas (ruído, xadrez e imagem constante, em 128×128 e 1024×1024) o bpp nunca passou do limite da categoria.
 - Melhorias 3 e 4: nas 39 imagens, nas duas categorias, o bitstream e a reconstrução são idênticos, byte a byte, aos de uma implementação independente do mesmo método. Em imagens extremas (ruído, xadrez e imagem constante, em 128×128 e 1024×1024) o bpp nunca passou do limite da categoria.
+- Melhoria 5: nas 39 imagens da Categoria A, e em imagens da B, o bitstream e a reconstrução continuam idênticos aos de uma implementação independente (atualizada com o limiar ótimo).
 - Entradas inválidas (imagem não quadrada, lado fora da lista, categoria diferente de A e B, k fora de 1 a 8, bitstream cortado ou de outro formato) são recusadas com mensagem.
 
 *Principais prompts:* (a preencher)
