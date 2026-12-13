@@ -1,0 +1,36 @@
+/*********************************************************/
+/* Aluno: Lívio Oliveira de Sousa                        */
+/* Matricula: 20261045050507                             */
+/* Aluno: Gabriel Rodrigues Lemos                        */
+/* Matricula: 20261045050132                             */
+/* Aluno: Ricardo Hatus Lima Baia                        */
+/* Matricula: 20261045050345                             */
+/* Aluno: José Eudes Gomes de Moura Júnior               */
+/* Matricula: 20261045050183                             */
+/* Avaliacao 04: Trabalho Final                          */
+/* 04.505.23 - 2026.2 - Prof. Daniel Ferreira            */
+/* Compilador: gcc versao 13.3.0                         */
+/*********************************************************/
+
+#ifndef BTC_H
+#define BTC_H
+
+#include "pgm.h"
+
+#define TAM_BLOCO 4
+#define PIXELS_BLOCO 16
+#define NUMERO_MAGICO 0xB7
+
+struct blocoAMBTC{
+    unsigned char a;
+    unsigned char b;
+    unsigned short mapa;
+};
+
+void extrairBloco(struct pgm *const pimg, const int linBloco, const int colBloco, unsigned char *const bloco);
+void inserirBloco(struct pgm *const pimg, const int linBloco, const int colBloco, const unsigned char *const bloco);
+void codificarBloco(const unsigned char *const bloco, struct blocoAMBTC *const pb);
+void reconstruirBloco(const struct blocoAMBTC *const pb, unsigned char *const bloco);
+unsigned char arredondarDivisao(const unsigned numerador, const unsigned denominador);
+
+#endif
