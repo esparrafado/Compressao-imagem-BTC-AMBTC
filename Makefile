@@ -1,34 +1,47 @@
 CC = gcc
-CFLAGS = -O2
+CFLAGS = -O2 -Wall -Iarquivos_c/pontoh
+LIBS = -lm
+
+OBJDIR = pontoo
+SRCDIR = arquivos_c
+INCDIR = arquivos_c/pontoh
 
 all: encoder decoder avaliador
 
-encoder: encoder.o pgm.o bitstream.o btc.o
-	$(CC) $(CFLAGS) -o encoder encoder.o pgm.o bitstream.o btc.o -lm
+# Executáveis
+encoder: $(OBJDIR)/encoder.o $(OBJDIR)/pgm.o $(OBJDIR)/bitstream.o $(OBJDIR)/btc.o
+	$(CC) $(CFLAGS) -o encoder $^ $(LIBS)
 
-decoder: decoder.o pgm.o bitstream.o btc.o
-	$(CC) $(CFLAGS) -o decoder decoder.o pgm.o bitstream.o btc.o -lm
+decoder: $(OBJDIR)/decoder.o $(OBJDIR)/pgm.o $(OBJDIR)/bitstream.o $(OBJDIR)/btc.o
+	$(CC) $(CFLAGS) -o decoder $^ $(LIBS)
 
-avaliador: avaliador.o pgm.o
-	$(CC) $(CFLAGS) -o avaliador avaliador.o pgm.o -lm
+avaliador: $(OBJDIR)/avaliador.o $(OBJDIR)/pgm.o
+	$(CC) $(CFLAGS) -o avaliador $^ $(LIBS)
 
-encoder.o: encoder.c pgm.h bitstream.h btc.h
-	$(CC) $(CFLAGS) -c encoder.c
+# Criação da pasta de objetos
+$(OBJDIR):
+	mkdir -p $(OBJDIR)
 
-decoder.o: decoder.c pgm.h bitstream.h btc.h
-	$(CC) $(CFLAGS) -c decoder.c
+# Arquivos objeto
+$(OBJDIR)/encoder.o: $(SRCDIR)/encoder.c $(INCDIR)/pgm.h $(INCDIR)/bitstream.h $(INCDIR)/btc.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-avaliador.o: avaliador.c pgm.h
-	$(CC) $(CFLAGS) -c avaliador.c
+$(OBJDIR)/decoder.o: $(SRCDIR)/decoder.c $(INCDIR)/pgm.h $(INCDIR)/bitstream.h $(INCDIR)/btc.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-pgm.o: pgm.c pgm.h
-	$(CC) $(CFLAGS) -c pgm.c
+$(OBJDIR)/avaliador.o: $(SRCDIR)/avaliador.c $(INCDIR)/pgm.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-bitstream.o: bitstream.c bitstream.h
-	$(CC) $(CFLAGS) -c bitstream.c
+$(OBJDIR)/pgm.o: $(SRCDIR)/pgm.c $(INCDIR)/pgm.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
-btc.o: btc.c btc.h pgm.h
-	$(CC) $(CFLAGS) -c btc.c
+$(OBJDIR)/bitstream.o: $(SRCDIR)/bitstream.c $(INCDIR)/bitstream.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+$(OBJDIR)/btc.o: $(SRCDIR)/btc.c $(INCDIR)/btc.h $(INCDIR)/pgm.h | $(OBJDIR)
+	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -f *.o encoder decoder avaliador
+	rm -f $(OBJDIR)/*.o encoder decoder avaliador
+
+.PHONY: all clean
