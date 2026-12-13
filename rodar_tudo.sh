@@ -1,6 +1,6 @@
 #!/bin/bash
 
-CATEGORIA=${1:-B}
+CATEGORIA=${1:-A}
 if [ "$CATEGORIA" = "A" ]; then
     LIMITE=2.0
 elif [ "$CATEGORIA" = "B" ]; then
@@ -9,7 +9,7 @@ else
     echo "Uso: $0 [A ou B]"
     exit 1
 fi
-PARAMETROS="btc;bloco=4;modos=1-2-4-tons;lambda;k-por-imagem;categoria=$CATEGORIA"
+PARAMETROS="btc;bloco=4;modos=1-2-4-tons;limiar-otimo;lambda;k-por-imagem;categoria=$CATEGORIA"
 
 make || exit 1
 

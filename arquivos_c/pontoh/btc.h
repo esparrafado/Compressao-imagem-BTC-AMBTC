@@ -48,6 +48,8 @@ unsigned char codificarBlocoUmTom(const unsigned char *const bloco, const unsign
 void reconstruirBlocoUmTom(const unsigned char nivel, unsigned char *const bloco, const unsigned char k);
 void codificarBlocoQuatroTons(const unsigned char *const bloco, struct blocoQuatroTons *const pq, const unsigned char k);
 void reconstruirBlocoQuatroTons(const struct blocoQuatroTons *const pq, unsigned char *const bloco, const unsigned char k);
+void ordenarBloco(const unsigned char *const bloco, unsigned char *const ordenado, int *const posicao);
+void calcularGrupos(const unsigned char *const ordenado, const unsigned char k, int erroGrupo[][PIXELS_BLOCO + 1], unsigned char nivelGrupo[][PIXELS_BLOCO + 1]);
 int calcularErroBloco(const unsigned char *const original, const unsigned char *const reconstruido);
 unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k);
 unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k);
