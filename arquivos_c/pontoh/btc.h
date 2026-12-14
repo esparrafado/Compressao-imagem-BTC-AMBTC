@@ -61,5 +61,7 @@ int calcularErroGrupo(const int *const soma, const int *const somaQuadrados, con
 int calcularErro(const unsigned char *const original, const unsigned char *const reconstruido, const int qtdPixels);
 unsigned char quantizarMedia(const unsigned soma, const unsigned qtd, const unsigned char k);
 unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k);
+void somarVizinho(const unsigned char valor, unsigned *const pSoma, unsigned *const pQtd, unsigned char *const pMenor);
+unsigned char preverBase(const struct pgm *const pimg, const int lin, const int col, const int lado, const int modo, const unsigned char k);
 
 #endif

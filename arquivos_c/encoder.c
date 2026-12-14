@@ -41,6 +41,7 @@ struct arvore{
     int qtdNos[QTD_NIVEIS];
     struct analiseRegiao *pAnalise[QTD_NIVEIS];
     double *pCusto[QTD_NIVEIS];
+    struct pgm *pReconstrucao;
 };
 
 struct decisao{
@@ -53,7 +54,6 @@ struct contagemBits{
     int bitsFixos;
     int bitsTons;
     int qtdTons;
-    int previsto;
     int histogramaBase[TAM_HISTOGRAMA];
     int histogramaIncremento[TAM_HISTOGRAMA];
     unsigned char parametroBase;
@@ -85,7 +85,8 @@ unsigned zigueZague(const int diferenca);
 unsigned char nivelBase(const struct analiseRegiao *const pr, const int modo);
 int calcularBitsRice(const unsigned valor, const int parametro);
 unsigned char escolherParametroRice(const int *const histograma, int *const pBits);
-void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, struct contagemBits *const pc);
+void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const unsigned char k, struct contagemBits *const pc);
+void reconstruirFolha(const struct analiseRegiao *const pr, const int nivel, const int modo, const int lin, const int col, const unsigned char k, struct pgm *const pimg);
 void contarBits(const struct arvore *const pa, const struct decisao *const pd, const unsigned char k, struct contagemBits *const pc);
 void medirNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const double custoTom, int *const pErro, double *const pBits);
 int controlarTaxa(struct arvore *const pa, const unsigned char k, const int bitsMaximos, const double custoTom, struct decisao *const pd);
@@ -237,6 +238,19 @@ void criarArvore(struct arvore *const pa, const int ladoImagem){
             exit(1);
         }
     }
+
+    if (!(pa->pReconstrucao = (struct pgm *) malloc(sizeof(struct pgm)))){
+        puts("Não há memória disponível");
+        exit(1);
+    }
+    pa->pReconstrucao->tipo = 5;
+    pa->pReconstrucao->c = ladoImagem;
+    pa->pReconstrucao->r = ladoImagem;
+    pa->pReconstrucao->mv = 255;
+    if (!(pa->pReconstrucao->pData = (unsigned char *) malloc(ladoImagem * ladoImagem * sizeof(unsigned char)))){
+        puts("Não há memória disponível");
+        exit(1);
+    }
 }
 
 void liberarArvore(struct arvore *const pa){
@@ -244,6 +258,8 @@ void liberarArvore(struct arvore *const pa){
         free(pa->pAnalise[nivel]);
         free(pa->pCusto[nivel]);
     }
+    free(pa->pReconstrucao->pData);
+    free(pa->pReconstrucao);
 }
 
 void criarDecisao(struct decisao *const pd, const struct arvore *const pa){
@@ -436,13 +452,13 @@ unsigned char escolherParametroRice(const int *const histograma, int *const pBit
     return melhorParametro;
 }
 
-void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, struct contagemBits *const pc){
+void contarNo(const struct arvore *const pa, const struct decisao *const pd, const int nivel, const int lin, const int col, const unsigned char k, struct contagemBits *const pc){
     int i = calcularIndice(pa, nivel, lin, col);
 
     if (nivel + 1 < QTD_NIVEIS && *(pd->pDivide[nivel] + i)){
         pc->bitsFixos += 1;
         for (int filho = 0; filho < 4; filho++){
-            contarNo(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, pc);
+            contarNo(pa, pd, nivel + 1, 2 * lin + filho / 2, 2 * col + filho % 2, k, pc);
         }
         return;
     }
@@ -450,11 +466,12 @@ void contarNo(const struct arvore *const pa, const struct decisao *const pd, con
     const struct analiseRegiao *pr = pa->pAnalise[nivel] + i;
     int modo = *(pd->pModo[nivel] + i);
     int base = nivelBase(pr, modo);
+    int lado = calcularLado(nivel);
 
     pc->bitsFixos += calcularBitsFixos(nivel, modo);
     pc->qtdTons += calcularQtdTons(modo);
-    pc->histogramaBase[zigueZague(base - pc->previsto)]++;
-    pc->previsto = base;
+    pc->histogramaBase[zigueZague(base - preverBase(pa->pReconstrucao, lin * lado, col * lado, lado, modo, k))]++;
+    reconstruirFolha(pr, nivel, modo, lin, col, k, pa->pReconstrucao);
 
     if (modo == MODO_DOIS_TONS){
         pc->histogramaIncremento[pr->doisTons.alto - pr->doisTons.baixo]++;
@@ -466,6 +483,23 @@ void contarNo(const struct arvore *const pa, const struct decisao *const pd, con
     }
 }
 
+void reconstruirFolha(const struct analiseRegiao *const pr, const int nivel, const int modo, const int lin, const int col, const unsigned char k, struct pgm *const pimg){
+    int lado = calcularLado(nivel);
+    unsigned char regiao[MAX_PIXELS];
+
+    if (modo == MODO_UM_TOM){
+        reconstruirUmTom(pr->umTom, regiao, lado * lado, k);
+    }
+    else if (modo == MODO_DOIS_TONS){
+        reconstruirDoisTons(&pr->doisTons, regiao, lado * lado, k);
+    }
+    else{
+        reconstruirQuatroTons(&pr->quatroTons, regiao, k);
+    }
+
+    inserirRegiao(pimg, lin * lado, col * lado, lado, regiao);
+}
+
 void contarBits(const struct arvore *const pa, const struct decisao *const pd, const unsigned char k, struct contagemBits *const pc){
     for (int v = 0; v < TAM_HISTOGRAMA; v++){
         pc->histogramaBase[v] = 0;
@@ -473,11 +507,10 @@ void contarBits(const struct arvore *const pa, const struct decisao *const pd, c
     }
     pc->bitsFixos = BITS_CABECALHO;
     pc->qtdTons = 0;
-    pc->previsto = 1 << (k - 1);
 
     for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
         for (int col = 0; col < pa->nosPorLado[0]; col++){
-            contarNo(pa, pd, 0, lin, col, pc);
+            contarNo(pa, pd, 0, lin, col, k, pc);
         }
     }
 
@@ -685,8 +718,8 @@ void gravarNo(const struct arvore *const pa, const struct decisao *const pd, con
         gravarBits(pg, 3, 2);
     }
 
-    gravarRice(pg, zigueZague(base - pc->previsto), pc->parametroBase);
-    pc->previsto = base;
+    gravarRice(pg, zigueZague(base - preverBase(pa->pReconstrucao, lin * lado, col * lado, lado, modo, k)), pc->parametroBase);
+    reconstruirFolha(pr, nivel, modo, lin, col, k, pa->pReconstrucao);
 
     if (modo == MODO_DOIS_TONS){
         gravarRice(pg, pr->doisTons.alto - pr->doisTons.baixo, pc->parametroIncremento);
@@ -714,7 +747,6 @@ void gravarBitstream(const char *const nomeArquivo, const struct arvore *const p
     gravarBits(&g, pc->parametroBase, 8);
     gravarBits(&g, pc->parametroIncremento, 8);
 
-    pc->previsto = 1 << (k - 1);
     for (int lin = 0; lin < pa->nosPorLado[0]; lin++){
         for (int col = 0; col < pa->nosPorLado[0]; col++){
             gravarNo(pa, pd, 0, lin, col, k, pc, &g);

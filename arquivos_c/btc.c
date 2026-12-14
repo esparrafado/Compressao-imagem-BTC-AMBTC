@@ -198,3 +198,34 @@ unsigned char reconstruirTom(const unsigned char nivel, const unsigned char k){
     unsigned niveis = (1 << k) - 1;
     return (unsigned char) ((2 * nivel * 255 + niveis) / (2 * niveis));
 }
+
+void somarVizinho(const unsigned char valor, unsigned *const pSoma, unsigned *const pQtd, unsigned char *const pMenor){
+    *pSoma += valor;
+    (*pQtd)++;
+    if (valor < *pMenor){
+        *pMenor = valor;
+    }
+}
+
+unsigned char preverBase(const struct pgm *const pimg, const int lin, const int col, const int lado, const int modo, const unsigned char k){
+    unsigned soma = 0;
+    unsigned qtd = 0;
+    unsigned char menor = 255;
+
+    for (int p = 0; p < lado; p++){
+        if (lin > 0){
+            somarVizinho(*(pimg->pData + (lin - 1) * pimg->c + col + p), &soma, &qtd, &menor);
+        }
+        if (col > 0){
+            somarVizinho(*(pimg->pData + (lin + p) * pimg->c + col - 1), &soma, &qtd, &menor);
+        }
+    }
+
+    if (qtd == 0){
+        return 1 << (k - 1);
+    }
+    if (modo == MODO_UM_TOM){
+        return quantizarMedia(soma, qtd, k);
+    }
+    return quantizarMedia(menor, 1, k);
+}

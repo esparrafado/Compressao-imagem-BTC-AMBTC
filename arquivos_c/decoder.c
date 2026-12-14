@@ -27,7 +27,6 @@ struct leitura{
     unsigned char k;
     unsigned char parametroBase;
     unsigned char parametroIncremento;
-    int previsto;
     int maiorNivel;
 };
 
@@ -83,7 +82,6 @@ int main(int argc, char *argv[]){
     }
 
     r.pimg = &img;
-    r.previsto = 1 << (r.k - 1);
     r.maiorNivel = (1 << r.k) - 1;
 
     int regioesPorLado = img.c / LADO_MAIOR;
@@ -113,9 +111,8 @@ void lerNo(struct leitura *const pr, const int nivel, const int lin, const int c
     unsigned char regiao[MAX_PIXELS];
 
     int modo = lerModo(pr->pl, nivel);
-    int base = pr->previsto + desfazerZigueZague(lerRice(pr->pl, pr->parametroBase));
+    int base = preverBase(pr->pimg, lin * lado, col * lado, lado, modo, pr->k) + desfazerZigueZague(lerRice(pr->pl, pr->parametroBase));
     validarNivel(base, pr->maiorNivel);
-    pr->previsto = base;
 
     if (modo == MODO_UM_TOM){
         reconstruirUmTom(base, regiao, qtdPixels, pr->k);
