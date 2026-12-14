@@ -112,7 +112,7 @@ Versões registradas na planilha (Categoria A):
 | 4 | Melhoria 5: limiar ótimo nos blocos de dois tons | `d485d35` | 2,0000 | 37,74 (37 imagens) |
 | 5 | Melhoria 6: tons com predição e código de Rice | `4852a51` | 2,0000 | 38,80 (37 imagens) |
 | 6 | Melhoria 7: blocos de tamanho variável (quadtree 8×8, 4×4 e 2×2) | `408200b` | 2,0000 | 39,14 (37 imagens) |
-| 7 | Melhoria 8: base prevista pelos pixels vizinhos | (preencher) | 2,0000 | 39,45 (37 imagens) |
+| 7 | Melhoria 8: base prevista pelos pixels vizinhos | `6c4fcd4` | 2,0000 | 39,45 (37 imagens) |
 
 Até a linha 2, só `ruler.512` tem PSNR infinito e a média é de 38 imagens; a partir da linha 3, `gray21.512` também fica sem perdas e a média é de 37. Para comparar todas as versões pela mesma régua, o PSNR médio das 37 imagens sem `ruler.512` e `gray21.512` é: 32,43 (linha 0), 32,38 (1), 32,42 (2), 37,60 (3), 37,74 (4), 38,80 (5), 39,14 (6) e 39,45 (7).
 
