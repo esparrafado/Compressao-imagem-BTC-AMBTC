@@ -161,5 +161,3 @@ Resultado das Melhorias 3 e 4 juntas, nas 37 imagens sem `ruler.512` e `gray21.5
 - Melhoria 7: nas 39 imagens da Categoria A, e em imagens da B, o bitstream e a reconstrução são idênticos, byte a byte, aos de uma implementação independente da quadtree. Em imagens extremas (ruído, xadrez e constante, em 128×128 e 1024×1024) o bpp nunca passou do limite. Em 300 bitstreams corrompidos de propósito, o decodificador nunca travou.
 - Melhoria 8: em 274 combinações de imagem, categoria (A e B) e k (automático e de 1 a 8), com imagens extremas (ruído, xadrez, listras, gradiente e constante, em 128×128 e 1024×1024) e imagens naturais, os bits contados pelo controle de taxa são exatamente os gravados, o erro calculado pelo codificador é exatamente o da imagem decodificada e o bpp nunca passou do limite. Duas execuções seguidas do `rodar_tudo.sh`, compilando do zero, geram o mesmo `resultados.csv` e os mesmos arquivos em `resultados/`.
 - Entradas inválidas (imagem não quadrada, lado fora da lista, categoria diferente de A e B, k fora de 1 a 8, bitstream cortado ou de outro formato) são recusadas com mensagem.
-
-*Principais prompts:* (a preencher)
