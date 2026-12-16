@@ -148,7 +148,7 @@ Resultado das Melhorias 3 e 4 juntas, nas 37 imagens sem `ruler.512` e `gray21.5
 
 *Arquivos com contribuição de IA:* `bitstream.c/.h`, `btc.c/.h`, `encoder.c`, `decoder.c`, `avaliador.c`, `Makefile`, `rodar_tudo.sh`, `testes/testeBitstream.c` e `testes/testeRice.c` foram escritos com o Claude, seguindo o estilo dos exemplos de aula, a partir das especificações da equipe (formato do bitstream, regras do AMBTC do enunciado, contrato dos três programas). `pgm.c/.h` são do professor e não têm contribuição de IA.
 
-*Verificação e adaptação:*
+## Verificação e adaptação:
 
 - `testes/testeBitstream.c` grava e relê o bloco da Figura 3 do enunciado (bytes esperados `C2 19 C7 11`). Para rodar: `gcc -Wall -Iarquivos_c/pontoh -o testeBitstream testes/testeBitstream.c arquivos_c/bitstream.c && ./testeBitstream`.
 - Na versão baseline (k = 8, sem marca por bloco), o codificador, aplicado a uma imagem com o bloco da Figura 3, produziu exatamente esses bytes depois do cabeçalho.
